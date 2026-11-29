@@ -1,5 +1,8 @@
 -- ============================================================================
 -- KiwiFarm (C) 2019 MiCHaEL
+-- Modified 2026-11-29 for the auctionhouse repo: adds a per-session, per-run farm log
+-- (config.history), repair and boss tracking, /kfarm log and /kfarm note, and fixes two
+-- small bugs. Released under the GNU GPL v3, like the original (see LICENSE).
 -- ============================================================================
 
 local addonName = ...
@@ -845,7 +848,7 @@ do
 		end
 		if VANILA then
 			local exptime = curtime - 86400
-			while (#resetsd>0 and resetsd[1]<exptime) or #resets>RESET_DAY do -- remove old daily resets for classic (>24hour)
+			while (#resetsd>0 and resetsd[1]<exptime) or #resetsd>RESET_DAY do -- remove old daily resets for classic (>24hour)
 				tremove(resetsd,1)
 			end
 		end
@@ -952,6 +955,142 @@ do
 	end
 end
 
+-- ============================================================================
+-- Farm log (added for the auctionhouse repo, 2026-11-29)
+-- One record per session in config.history, with one entry per instance run.
+-- Items are stored by item id with the game's vendor price, so the session can
+-- be re-priced offline (scripts/kiwifarm_report.py). Nothing here changes the
+-- original KiwiFarm stats.
+-- ============================================================================
+local FarmLog = {} -- one table, the main chunk is close to Lua's 200-locals limit
+do
+	local LOG_VERSION = 1
+	local LOG_MAX     = 300 -- sessions kept in config.history
+	local GetMoney = GetMoney
+	local function NewTotals(t)
+		t.cash, t.quests, t.vendor, t.kills, t.skippedLoot, t.skippedMoney = 0, 0, 0, 0, 0, 0
+		t.items, t.bosses = {}, {}
+		return t
+	end
+	local function CurRun(log)
+		local run = log and log.runs[#log.runs]
+		return run and run.lastIn and run or nil
+	end
+	local function RunLeave(run, now)
+		if run.lastIn then
+			run.inside = run.inside + (now - run.lastIn)
+			run.lastIn = nil
+		end
+	end
+	-- close the open run (left for good: reset, logout, other instance or session end)
+	function FarmLog.RunsClose()
+		local log = config.curLog
+		local run = log and log.runs[#log.runs]
+		if run and not run.closed then
+			RunLeave(run, time())
+			run.closed = true
+		end
+	end
+	function FarmLog.Start()
+		if not config.curLog then
+			config.curLog = NewTotals({ v = LOG_VERSION, char = charKey, start = time(), moneyStart = GetMoney(), repairs = 0, runs = {} })
+			FarmLog.ZoneChanged()
+		end
+	end
+	function FarmLog.Finish(duration, zoneName)
+		local log = config.curLog
+		if log then
+			FarmLog.RunsClose()
+			log.stop = time()
+			log.duration = duration or 0
+			log.zone = zoneName or (log.runs[1] and log.runs[1].zone) or curZoneName
+			log.moneyEnd = GetMoney()
+			config.curLog = nil
+			if log.cash>0 or log.vendor>0 or log.kills>0 or #log.runs>0 then
+				local history = config.history or {}
+				config.history = history
+				history[#history+1] = log
+				while #history>LOG_MAX do tremove(history, 1) end
+			end
+		end
+	end
+	function FarmLog.ZoneChanged()
+		local log = config.curLog
+		if not log then return end
+		local now = time()
+		local run = log.runs[#log.runs]
+		if inInstance and IsDungeon() then
+			if run and run.zone==curZoneName and not run.closed then
+				run.lastIn = run.lastIn or now -- back in the same instance without a reset (corpse run, reload)
+			else
+				if run then RunLeave(run, now); run.closed = true end
+				log.runs[#log.runs+1] = NewTotals({ zone = curZoneName, enter = now, inside = 0, lastIn = now })
+			end
+		elseif run then
+			RunLeave(run, now)
+		end
+	end
+	local function AddItem(t, itemID, name, rarity, vendor, quantity)
+		local it = t.items[itemID]
+		if it then
+			it.qty = it.qty + quantity
+		else
+			t.items[itemID] = { name = name, q = rarity, vendor = vendor, qty = quantity }
+		end
+		t.vendor = t.vendor + vendor*quantity
+	end
+	function FarmLog.Item(itemLink, quantity)
+		local log = config.curLog
+		local itemID = log and tonumber(strmatch(itemLink, "item:(%d+)"))
+		if itemID then
+			local name, _, rarity, _, _, _, _, _, _, _, vendor = GetItemInfo(itemLink)
+			name, rarity, vendor = name or itemLink, rarity or -1, vendor or 0
+			AddItem(log, itemID, name, rarity, vendor, quantity)
+			local run = CurRun(log)
+			if run then AddItem(run, itemID, name, rarity, vendor, quantity) end
+		end
+	end
+	local function Add(field, value)
+		local log = config.curLog
+		if log then
+			log[field] = log[field] + value
+			local run = CurRun(log)
+			if run then run[field] = run[field] + value end
+		end
+	end
+	function FarmLog.Cash(money) Add('cash', money) end
+	function FarmLog.Quest(money) Add('quests', money) end
+	function FarmLog.Kill() Add('kills', 1) end
+	function FarmLog.Skipped(field) Add(field, 1) end
+	function FarmLog.Boss(name)
+		local log = config.curLog
+		if log then
+			log.bosses[name] = (log.bosses[name] or 0) + 1
+			local run = CurRun(log)
+			if run then run.bosses[name] = (run.bosses[name] or 0) + 1 end
+		end
+	end
+	function FarmLog.Reset(zone)
+		local log = config.curLog
+		local run = log and log.runs[#log.runs]
+		if run and not run.closed and (run.zone==zone or not run.lastIn) then
+			RunLeave(run, time())
+			run.closed = true
+		end
+	end
+	-- repairs paid at a merchant: added to the open session, or to the last finished
+	-- session if it ended less than 15 minutes ago and no new session has started
+	function FarmLog.Repair(cost)
+		local log = config.curLog
+		if not log then
+			local history = config.history
+			log = history and history[#history]
+			if not (log and log.stop and time()-log.stop<900) then return end
+		end
+		log.repairs = (log.repairs or 0) + cost
+	end
+end
+
 -- adjust the money stats of a looted item whose price was changed by the user.
 local function AdjustLootedItemMoneyStats(itemLink)
 	local data = session.lootedItems[itemLink]
@@ -976,6 +1115,7 @@ local function SessionStart(refresh)
 	if not session.startTime or refresh then
 		session.startTime = session.startTime or time()
 		session.endTime = nil
+		FarmLog.Start()
 		addon:RegisterEvent("CHAT_MSG_LOOT")
 		addon:RegisterEvent("CHAT_MSG_MONEY")
 		addon:RegisterEvent("QUEST_TURNED_IN")
@@ -1003,6 +1143,7 @@ local function SessionFinish()
 	if session.startTime or session.duration then
 		local curTime     = SessionStop()
 		local zoneName    = session.zoneName
+		FarmLog.Finish(session.duration, zoneName)
 		session.endTime   = nil
 		session.zoneName  = nil
 		if session.moneyCash>0 or session.moneyItems>0 or session.moneyQuests>0 or session.countItems>0 or session.countMobs>0 then
@@ -1221,6 +1362,7 @@ function addon:CHAT_MSG_SYSTEM(event,msg)
 		local zone = strmatch(msg,PATTERN_RESET) or ( VANILA and strmatch(msg,PATTERN_RESET_FAILED) )
 		if zone then
 			LockAddReset(zone)
+			FarmLog.Reset(zone)
 			if addon:IsVisible() then
 				RefreshText()
 			end
@@ -1246,9 +1388,12 @@ do
 		end
 	end
 	function addon:CHAT_MSG_LOOT(event,msg)
-		if session.startTime and canaccessvalue(msg) then
+		if session.startTime and not canaccessvalue(msg) then
+			FarmLog.Skipped('skippedLoot') -- message hidden by the client, item not counted
+		elseif session.startTime then
 			local itemLink, quantity = GetItemInfoFromMsg(msg)
 			if itemLink then
+				FarmLog.Item(itemLink, quantity)
 				local price, rarity, itemName = GetItemPrice(itemLink)
 				if price and rarity then
 					local money = price*quantity
@@ -1287,12 +1432,15 @@ do
 	local SILV_PTN = gsub(_G.SILVER_AMOUNT, "%%d", "(%1+)")
 	local COPP_PTN = gsub(_G.COPPER_AMOUNT, "%%d", "(%1+)")
 	function addon:CHAT_MSG_MONEY(event,msg)
-		if session.startTime and canaccessvalue(msg) then
+		if session.startTime and not canaccessvalue(msg) then
+			FarmLog.Skipped('skippedMoney') -- message hidden by the client, coin not counted
+		elseif session.startTime then
 			local g = strmatch(msg, GOLD_PTN) or 0
 			local s = strmatch(msg, SILV_PTN) or 0
 			local c = strmatch(msg, COPP_PTN) or 0
 			local money = g*10000 + s*100 + c
 			session.moneyCash = session.moneyCash + money
+			FarmLog.Cash(money)
 			-- register zone if necessary
 			if not session.zoneName then
 				session.zoneName = curZoneName
@@ -1309,6 +1457,7 @@ end
 function addon:QUEST_TURNED_IN(event,_,_,money)
 	if disabled.quests or issecretvalue(money) then return end
 	session.moneyQuests = session.moneyQuests + money
+	FarmLog.Quest(money)
 	-- register zone if necessary
 	if not session.zoneName then
 		session.zoneName = curZoneName
@@ -1365,6 +1514,7 @@ do
 						self:Hide()
 					end
 				end
+				FarmLog.ZoneChanged()
 				if config.reloadUI then -- clear reloadUI flag if set
 					config.reloadUI = nil
 				end
@@ -1386,6 +1536,7 @@ do
 	hooksecurefunc("CancelLogout", function() isLogout=nil end)
 	function addon:PLAYER_LOGOUT()
 		if isLogout then
+			FarmLog.RunsClose() -- logging out resets the instance, so the run is over
 			LockResetAll() -- we must reset all used instances on logout
 			SessionStop()
 			LevelingStop()
@@ -1421,6 +1572,7 @@ do
 					session.countMobs = session.countMobs + 1
 					session.killedMobs[dstName] = (session.killedMobs[dstName] or 0) + 1
 					combatCurKills = (combatCurKills or 0) + 1
+					FarmLog.Kill()
 					if not session.zoneName then session.zoneName = curZoneName end
 				end
 			elseif srcGUID==playerGUID and enemyGUIDS[dstGUID]==nil and band(dstFlags,COMBATLOG_OBJECT_TYPE_NPC) then
@@ -1437,9 +1589,76 @@ do
 			if session.startTime then -- and inInstance then
 				session.countMobs = session.countMobs + 1
 				combatCurKills = (combatCurKills or 0) + 1
+				FarmLog.Kill()
 				if not session.zoneName then session.zoneName = curZoneName end
 			end
 		end
+	end
+end
+
+-- farm log: boss kills (5-man bosses fire ENCOUNTER_END; values may be hidden by the client)
+function addon:ENCOUNTER_END(_, encounterID, encounterName, difficultyID, groupSize, success)
+	if session.startTime and success==1 and not issecretvalue(encounterName) and encounterName then
+		FarmLog.Boss(encounterName)
+	end
+end
+
+-- farm log: repair costs. GetRepairAllCost() drops by the amount repaired, which also
+-- catches single-item repairs.
+do
+	local GetRepairAllCost = GetRepairAllCost
+	local merchantOpen, lastCost
+	local function check()
+		if merchantOpen and GetRepairAllCost then
+			local cost = GetRepairAllCost() or 0
+			if lastCost and cost<lastCost then
+				FarmLog.Repair(lastCost-cost)
+			end
+			lastCost = cost
+		end
+	end
+	function addon:MERCHANT_SHOW()
+		merchantOpen = true
+		lastCost = nil
+		check()
+	end
+	function addon:MERCHANT_CLOSED()
+		check()
+		merchantOpen, lastCost = nil, nil
+	end
+	addon.UPDATE_INVENTORY_DURABILITY = check
+	addon.PLAYER_MONEY = check
+end
+
+-- farm log: print the last sessions in chat
+function FarmLog.Print(count)
+	local history = config.history or {}
+	local first = math.max(1, #history-(tonumber(count) or 5)+1)
+	print("|cFF7FFF72KiwiFarm|r farm log (" .. #history .. " sessions saved):")
+	for i=first,#history do
+		local h = history[i]
+		local bosses = 0
+		for _,n in pairs(h.bosses) do bosses = bosses + n end
+		print( format("%d. %s %s, %s, %d runs, %d kills, %d bosses: coin %s, items (vendor) %s, repairs %s%s",
+			i, date("%m/%d %H:%M", h.start), h.zone or '?', FmtDuration(h.duration or 0), #h.runs, h.kills, bosses,
+			FmtMoneyShort(h.cash), FmtMoneyShort(h.vendor), FmtMoneyShort(h.repairs or 0),
+			(h.skippedLoot+h.skippedMoney>0) and format(", |cFFff0000%d loot messages missed|r", h.skippedLoot+h.skippedMoney) or '' ) )
+	end
+	if config.curLog then
+		local h = config.curLog
+		print( format("Open session: %d runs, %d kills, coin %s, items (vendor) %s", #h.runs, h.kills, FmtMoneyShort(h.cash), FmtMoneyShort(h.vendor)) )
+	end
+end
+
+-- farm log: attach a note to the open session (or the last one)
+function FarmLog.Note(text)
+	local history = config.history
+	local log = config.curLog or (history and history[#history])
+	if log and text and text~='' then
+		log.notes = (log.notes and log.notes .. '; ' or '') .. text
+		print("|cFF7FFF72KiwiFarm|r note saved: " .. log.notes)
+	else
+		print("|cFF7FFF72KiwiFarm|r no session to attach the note to.")
 	end
 end
 
@@ -1599,6 +1818,11 @@ addon:SetScript("OnEvent", function(frame, event, name)
 	addon:RegisterEvent("PLAYER_ENTERING_WORLD")
 	addon:RegisterEvent("CHAT_MSG_SYSTEM")
 	addon:RegisterEvent("PLAYER_LOGOUT")
+	addon:RegisterEvent("ENCOUNTER_END")
+	addon:RegisterEvent("MERCHANT_SHOW")
+	addon:RegisterEvent("MERCHANT_CLOSED")
+	addon:RegisterEvent("UPDATE_INVENTORY_DURABILITY")
+	addon:RegisterEvent("PLAYER_MONEY")
 	if SECRETS then
 		addon:RegisterEvent('UNIT_DIED')
 	else
@@ -1637,7 +1861,7 @@ SlashCmdList.KIWIFARM = function(args)
 	elseif arg1 == 'config' then
 		addon:ShowMenu()
 	elseif arg1 == 'resetpos' then
-		config.framePos.x, config.framePos.x = 0, 0
+		config.framePos.x, config.framePos.y = 0, 0
 		RestorePosition()
 	elseif arg1 == 'minimap' then
 		config.minimapIcon.hide = not config.minimapIcon.hide
@@ -1646,6 +1870,10 @@ SlashCmdList.KIWIFARM = function(args)
 		else
 			LibStub("LibDBIcon-1.0"):Show(addonName)
 		end
+	elseif arg1 == 'log' then
+		FarmLog.Print(arg2)
+	elseif arg1 == 'note' then
+		FarmLog.Note( strmatch(args, "^%s*%S+%s+(.-)%s*$") )
 	elseif arg1 == 'wipestats' then
 		StatsWipeAll( arg2 ~= 'force')
 	else
@@ -1666,6 +1894,8 @@ SlashCmdList.KIWIFARM = function(args)
 		print("  /kfarm minimap     -- toggle minimap icon visibility")
 		print("  /kfarm resetpos    -- reset main window position")
 		print("  /kfarm wipestats [force] -- wipe all statistics")
+		print("  /kfarm log [n]     -- print the last n farm-log sessions")
+		print("  /kfarm note <text> -- add a note to the current (or last) session")
 	end
 end
 

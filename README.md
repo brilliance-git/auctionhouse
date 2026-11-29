@@ -117,12 +117,15 @@ at 5 per hour, so any run under 12 minutes uses the full cap.
 | `docs/research-prot-warrior-solo-farms-2026-11-23.md` | The original web-research brief (routes, loot tables, sources, exploit warnings) |
 | `docs/farm-leaderboard-2026-11-23.md` | Demand-capped leaderboard of the whole Horde AH: market gold per day, level-60 materials, markets to avoid, what it changes in the plan. Re-run with `scripts/farm_leaderboard.py` (`--rate "Item=units/h"` for demand-capped g/h) |
 | `docs/farm-log.md` | Measured runs: fill this in after every test session |
+| `addon/KiwiFarm/README.md` | The modified KiwiFarm addon that records test sessions (coin, every item by ID, repairs, bosses, each run), and how to price them with `scripts/kiwifarm_report.py` |
 | `docs/findings-2026-11-22.md` | Fishing comparison and market-cornering scan (Waylaid Crates etc.) |
 
 ### Next steps
 1. **Gear:** weapon sustain enchant (Recovery, ~3g in materials) + Thorium Shield Spike (~9.50g)
    first; Skullflame Shield (~515g) later. See `docs/farming-gear-2026-11-25.md`.
-2. Do 1–2 timed Krol'dok runs at 60 and record them in `docs/farm-log.md`.
+2. Do 1–2 timed Krol'dok runs at 60 and record them in `docs/farm-log.md`. Record them with the
+   modified KiwiFarm addon (`addon/KiwiFarm/README.md`) and price them with
+   `scripts/kiwifarm_report.py`.
 3. Time one Dire Maul East loop. Switch if it beats Krol'dok's measured g/hr.
 4. Try one Stratholme pack to see whether the "unlikely" tier is too pessimistic.
 5. Replace the estimates with measured g/hr.
@@ -143,6 +146,9 @@ scripts/dungeon_drops.py  price the researched drops for each instance
 scripts/fetch_snapshots.py download every snapshot, the catalog, vendor goods and recipes to data/ (~50 MB, git-ignored)
 scripts/farm_leaderboard.py rank farmable commodities by market gold per day, offline from data/
 scripts/dungeon_farm_model.py rough level-60 g/h model for every dungeon farm, ranked by solo viability tier (--reasons)
+scripts/kiwifarm_report.py price a KiwiFarm farm log (SavedVariables) with Horde AH data, print a farm-log row
+addon/KiwiFarm/           KiwiFarm addon with a per-session, per-run farm log added (install notes inside)
+tests/kiwifarm/           out-of-game test for the addon changes (lua5.1 tests/kiwifarm/run.lua)
 docs/                     dated analyses and research, plus the farm log
 ```
 
