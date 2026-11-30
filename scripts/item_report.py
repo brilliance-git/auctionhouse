@@ -5,6 +5,9 @@
 
 Exact name match first, falls back to substring match. Items never seen on the
 AH are reported as missing (for dungeon gear this usually means bind-on-pickup).
+
+For each item it prints the home AH history (median, trend, flow per day), what is
+listed right now, and the same for the neutral AH (Booty Bay etc.).
 """
 import statistics as st
 import sys
@@ -14,8 +17,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import wowapi as w
 
 
-def summarize(item_id):
-    rows = w.rows_as_dicts(w.item_prices(item_id))
+def summarize(item_id, neutral=False):
+    rows = w.rows_as_dicts(w.item_history(item_id, neutral=neutral))
     if not rows:
         return None
     days = max((rows[-1]["epoch"] - rows[0]["epoch"]) / 86400, 1e-9)
@@ -33,6 +36,26 @@ def summarize(item_id):
     }
 
 
+def now(item_id, neutral=False):
+    """Current listings: (lowest unit price, total qty, auctions)."""
+    book = w.item_listings(item_id, neutral=neutral)
+    return (book[0][0] if book else None), sum(q for _, q in book), len(book)
+
+
+def print_house(label, item_id, vendor, neutral=False):
+    s = summarize(item_id, neutral)
+    low, qty, lots = now(item_id, neutral)
+    print(f"  [{label}] now: lowest {w.gold(low)}, {qty} listed in {lots} auctions"
+          + (f"; net after 5% cut {w.gold(low * 0.95)} vs vendor {w.gold(vendor)}" if low else ""))
+    if not s or not s["median"]:
+        print("    no listings in history")
+        return
+    print(f"    min-price median {w.gold(s['median'])}  last {w.gold(s['last'])}  "
+          f"early→late {w.gold(s['early'])} → {w.gold(s['late'])}")
+    print(f"    listed in {s['listed']}/{s['snaps']} snapshots, avg qty {s['avg_qty']:.0f}, "
+          f"per day: sold {s['sold_d']:.1f}, gone {s['gone_d']:.0f}, new {s['new_d']:.0f}")
+
+
 def main(names):
     cat = w.items()
     for name in names:
@@ -41,16 +64,9 @@ def main(names):
             print(f"{name}: never seen on the AH")
             continue
         for iid, v in hits:
-            s = summarize(iid)
             print(f"\n{v['name']} (id {iid}, {v['quality']}) vendor {w.gold(v['sell_price'])}")
-            if not s or not s["median"]:
-                print("  no listings in history")
-                continue
-            print(f"  min-price median {w.gold(s['median'])}  last {w.gold(s['last'])}  "
-                  f"early→late {w.gold(s['early'])} → {w.gold(s['late'])}")
-            print(f"  AH net after 5% cut {w.gold(s['last'] * 0.95)}  vs vendor {w.gold(v['sell_price'])}")
-            print(f"  listed in {s['listed']}/{s['snaps']} snapshots, avg qty {s['avg_qty']:.0f}, "
-                  f"per day: sold {s['sold_d']:.1f}, gone {s['gone_d']:.0f}, new {s['new_d']:.0f}")
+            print_house("home", iid, v["sell_price"])
+            print_house("neutral", iid, v["sell_price"], neutral=True)
 
 
 if __name__ == "__main__":

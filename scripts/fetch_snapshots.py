@@ -1,7 +1,9 @@
-"""Download every snapshot's price table into data/snapshots/<epoch>.json.
+"""Download every snapshot's item table into data/snapshots/<epoch>.json
+(home AH) and data/neutral_snapshots/<epoch>.json (neutral AH).
 
     python3 scripts/fetch_snapshots.py           # skips files already present
-Roughly 45 MB for ~5 days of hourly snapshots. data/ is git-ignored.
+    python3 scripts/fetch_snapshots.py --home    # home AH only
+Roughly 9 MB per day of hourly snapshots per house. data/ is git-ignored.
 """
 import json
 import sys
@@ -11,14 +13,17 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 import wowapi as w
 
-out = ROOT / "data" / "snapshots"
-out.mkdir(parents=True, exist_ok=True)
+(ROOT / "data").mkdir(exist_ok=True)
 (ROOT / "data" / "items.json").write_text(json.dumps(w.items()))
-snaps = w.snapshots()
-for i, s in enumerate(snaps, 1):
-    f = out / f"{s['epoch']}.json"
-    if f.exists():
-        continue
-    f.write_text(json.dumps(w.snapshot_prices(s["epoch"])))
-    print(f"[{i}/{len(snaps)}] {s['modified']}")
-print(f"{len(snaps)} snapshots in {out}")
+houses = [("snapshots", False)] + ([] if "--home" in sys.argv else [("neutral_snapshots", True)])
+for folder, neutral in houses:
+    out = ROOT / "data" / folder
+    out.mkdir(parents=True, exist_ok=True)
+    snaps = w.snapshots(neutral=neutral)
+    for i, s in enumerate(snaps, 1):
+        f = out / f"{s['epoch']}.json"
+        if f.exists():
+            continue
+        f.write_text(json.dumps(w.snapshot_items(s["epoch"], neutral=neutral)))
+        print(f"[{folder} {i}/{len(snaps)}] {s['modified']}")
+    print(f"{len(snaps)} snapshots in {out}")

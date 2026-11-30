@@ -46,24 +46,30 @@ def _get_bytes(path):
 
 
 # --- one function per endpoint ---------------------------------------------
+# The home house (114) is served under /v1/..., the neutral house (117, Booty Bay
+# etc.) under /v1/neutral/... with the same shapes. Pass neutral=True for it.
+
+def _house(neutral):
+    return "/v1/neutral" if neutral else "/v1"
+
 
 def status():
-    """The market served and the span of its history."""
+    """The market served and the span of each house's history."""
     return _get("/v1/status")
 
 
-def snapshots(since=None, until=None):
+def snapshots(since=None, until=None, neutral=False):
     """Snapshots on record, oldest first: [{epoch, modified, diffed}]."""
-    return _get("/v1/snapshots", since=since, until=until)
+    return _get(f"{_house(neutral)}/snapshots", since=since, until=until)
 
 
-def snapshot_prices(snapshot="latest"):
-    """Every item's row in one snapshot: {epoch, columns, rows}."""
-    return _get(f"/v1/snapshots/{snapshot}/prices")
+def snapshot_items(snapshot="latest", neutral=False):
+    """Every item's row in one snapshot: {epoch, modified, diffed, columns, rows}."""
+    return _get(f"{_house(neutral)}/snapshots/{snapshot}/items")
 
 
 def snapshot_archive(snapshot="latest"):
-    """One snapshot's raw auction files, zipped (bytes)."""
+    """One home snapshot's raw auction files, zipped (bytes)."""
     return _get_bytes(f"/v1/snapshots/{snapshot}/archive")
 
 
@@ -76,14 +82,26 @@ def item(item_id):
     return _get(f"/v1/items/{item_id}")
 
 
-def item_prices(item_id, since=None, until=None):
+def item_history(item_id, since=None, until=None, neutral=False):
     """One item's row in every snapshot: {item_id, columns, rows}."""
-    return _get(f"/v1/items/{item_id}/prices", since=since, until=until)
+    return _get(f"{_house(neutral)}/items/{item_id}/history", since=since, until=until)
+
+
+def item_listings(item_id, neutral=False):
+    """Current listings, cheapest first: [[unit_price, qty], ...]."""
+    return _get(f"{_house(neutral)}/items/{item_id}/listings")["listings"]
 
 
 def item_book(item_id):
-    """Current listings: {home: [[unit_price, qty], ...], neutral: [...]}."""
-    return _get(f"/v1/items/{item_id}/book")
+    """Current listings at both houses: {home: [[unit_price, qty], ...], neutral: [...]}."""
+    return {"item_id": item_id,
+            "home": item_listings(item_id),
+            "neutral": item_listings(item_id, neutral=True)}
+
+
+# Old names (the API renamed /prices to /history and /book to /listings in Nov 2026).
+snapshot_prices = snapshot_items
+item_prices = item_history
 
 
 def tooltips():

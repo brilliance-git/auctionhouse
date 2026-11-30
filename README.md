@@ -27,12 +27,16 @@ vendor?" in one step, using live data instead of guesses.
 python3 scripts/item_report.py "Flask of Mojo" "Powerful Mojo"   # any items, by name
 python3 scripts/dungeon_drops.py Krol                             # every researched drop for one instance
 ```
-`item_report.py` matches exact names first and falls back to a partial match. It prints:
-- the vendor price;
+`item_report.py` matches exact names first and falls back to a partial match. It prints the
+vendor price, then for the home AH and again for the neutral AH (Booty Bay):
+- what's listed right now: the lowest price, the quantity and the number of auctions, and
+  what the lowest price pays after the 5% cut;
 - the median AH price, the latest price, and the trend from the first third of the history
   to the last third;
-- what the AH pays after the 5% cut;
 - how many are usually listed, and how many are posted, leave the AH or sell per day.
+
+The neutral AH is often well above the home AH for drops from Stranglethorn and nearby
+(Gorilla Fang, Ichor of Undeath and Volatile Rum were 50–100% higher in Nov 2026), so check it.
 
 ### How to read the answer (rules of thumb)
 - **Compare the AH price after the 5% cut with the vendor price**, not the listed price.
@@ -110,27 +114,36 @@ at 5 per hour, so any run under 12 minutes uses the full cap.
 wowapi.py                 API client, one function per endpoint
 scripts/item_report.py    price check any item(s)
 scripts/dungeon_drops.py  price the researched drops for each instance
-scripts/fetch_snapshots.py download every snapshot to data/ (~45 MB, git-ignored)
+scripts/fetch_snapshots.py download every snapshot, both houses, to data/ (git-ignored)
 docs/                     dated analyses and research, plus the farm log
 ```
 
 ### API reference
 All requests are GET with the key in the `X-API-Key` header.
 
+The home house (114) is under `/v1/...`. The neutral house (117, Booty Bay etc.) has the
+same endpoints under `/v1/neutral/...`; every `wowapi` function for them takes `neutral=True`.
+The API renamed `/prices` to `/history` and `/book` to `/listings` (and split neutral out) in
+late Nov 2026; the old `wowapi` names `snapshot_prices()` and `item_prices()` still work as aliases.
+
 | Endpoint | `wowapi` function | Returns |
 |---|---|---|
-| `/v1/status` | `status()` | namespace, house ids (home 114, neutral 117), snapshot count, first and latest epoch |
-| `/v1/snapshots?since&until` | `snapshots()` | `[{epoch, modified, diffed}]`, oldest first, about hourly |
-| `/v1/snapshots/{epoch\|latest}/prices` | `snapshot_prices()` | `{columns, rows}`, one row per item |
+| `/v1/status` | `status()` | namespace, house ids (home 114, neutral 117), snapshot count and span per house |
+| `/v1[/neutral]/snapshots?since&until` | `snapshots(neutral=)` | `[{epoch, modified, diffed}]`, oldest first, about hourly |
+| `/v1[/neutral]/snapshots/{epoch\|latest}/items` | `snapshot_items(neutral=)` | `{epoch, columns, rows}`, one row per item |
 | `/v1/snapshots/{epoch\|latest}/archive` | `snapshot_archive()` | the raw auction files, as zip bytes |
 | `/v1/items` | `items()` | `{id: {name, sell_price, purchase_price, quality, level, is_stackable, item_class, …}}`, only items seen on the AH |
 | `/v1/items/{id}` | `item()` | one item |
-| `/v1/items/{id}/prices?since&until` | `item_prices()` | the item's row in every snapshot |
-| `/v1/items/{id}/book` | `item_book()` | current listings: `{home: [[unit_price, qty]…], neutral: […]}` |
+| `/v1[/neutral]/items/{id}/history?since&until` | `item_history(neutral=)` | the item's row in every snapshot |
+| `/v1[/neutral]/items/{id}/listings` | `item_listings(neutral=)` | current listings, cheapest first: `[[unit_price, qty]…]` |
+| (both houses) | `item_book()` | `{home: [[unit_price, qty]…], neutral: […]}` |
 | `/v1/tooltips` | `tooltips()` | tooltip lines, only for items the dashboard has looked up |
 | `/v1/vendor-goods` | `vendor_goods()` | ids of items vendors sell without limit |
 | `/v1/recipes` | `recipes()` | crafting recipes and their reagents |
 | `/v1/buyouts` | `buyouts()` | the service's study of past buyouts and price jumps |
+
+An item with no history or no listings returns empty `rows` / `listings`, not a 404.
+If a call 404s, the API has probably changed again: check `/openapi.json`.
 
 Price row columns: `epoch` (or `item_id`), `min_price`, `qty`, `lots`, `fill_price`,
 `sold_qty`, `gone_qty`, `gone_value`, `new_qty`, `taken_qty`.
