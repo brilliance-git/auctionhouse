@@ -1,31 +1,41 @@
-"""Price a KiwiFarm farm log with Horde AH data and print a farm-log row.
+"""Price a KiwiFarm farm log with Horde AH data, and print or save a farm-log row.
 
-    python3 scripts/kiwifarm_report.py path/to/KiwiFarm.lua            # last session
-    python3 scripts/kiwifarm_report.py path/to/KiwiFarm.lua --last 3   # last 3 sessions
-    python3 scripts/kiwifarm_report.py path/to/KiwiFarm.lua --list     # list sessions only
+    python3 scripts/kiwifarm_report.py KiwiFarm.lua             # last session, from SavedVariables
+    python3 scripts/kiwifarm_report.py export.txt               # or from a /kfarm export paste
+    python3 scripts/kiwifarm_report.py KiwiFarm.lua --last 3    # last 3 sessions
+    python3 scripts/kiwifarm_report.py KiwiFarm.lua --list      # list sessions, no pricing
+    python3 scripts/kiwifarm_report.py KiwiFarm.lua --append    # also add the rows to docs/farm-log.md
+    python3 scripts/kiwifarm_report.py KiwiFarm.lua --zones     # g/hr and run-to-run spread per zone, all sessions
+    python3 scripts/kiwifarm_report.py KiwiFarm.lua --csv runs.csv   # one row per run, all sessions
 
-The file is WTF/Account/<ACCOUNT>/SavedVariables/KiwiFarm.lua, written by the modified
-addon in addon/KiwiFarm (it adds `history`, one record per session with its runs).
-WoW writes it on logout or /reload.
+Input: WTF/Account/<ACCOUNT>/SavedVariables/KiwiFarm.lua, written by the modified addon in
+addon/KiwiFarm on logout or /reload, or the text from `/kfarm export` (starts with "KFX1 ").
 
-Each item is valued at max(vendor price, AH median of the last 7 days after the 5% cut).
-Items never listed on the Horde AH (BoP dungeon gear) are valued at vendor.
+Items are valued at max(vendor price, AH median of the last 7 days after the 5% cut). Items never
+listed on the Horde AH (BoP dungeon gear) are valued at vendor. Consumables used (items that left
+your bags) are costed at what it takes to replace them: the vendor's price if a vendor sells them,
+otherwise the AH median before the cut.
 """
 import argparse
+import csv
+import json
+import math
 import re
 import statistics as st
 import sys
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
 import wowapi as w
 
 AH_CUT = 0.95
+FARM_LOG = ROOT / "docs" / "farm-log.md"
 QUALITY = {-1: "?", 0: "grey", 1: "white", 2: "green", 3: "blue", 4: "epic", 5: "legendary"}
 
 
-# ---------------------------------------------------------------- Lua parsing
+# ---------------------------------------------------------------- input
 _TOKEN = re.compile(r"""
     \s+ | --\[\[.*?\]\] | --[^\n]* |                  # whitespace and comments
     (?P<str>"(?:[^"\\]|\\.)*") |
@@ -107,142 +117,309 @@ def parse_saved_variables(text):
 
 
 def as_list(t):
-    """Lua array table -> Python list."""
+    """Lua array table (dict with int keys) or JSON list -> Python list."""
+    if isinstance(t, list):
+        return t
     if not isinstance(t, dict):
         return []
     return [t[k] for k in sorted(k for k in t if isinstance(k, int))]
 
 
-def find_histories(db):
-    """Yield (profile_key, history list) for every profile that has a farm log."""
-    for key, cfg in (db or {}).items():
-        if isinstance(cfg, dict) and isinstance(cfg.get("history"), dict):
-            yield key, as_list(cfg["history"])
+def as_dict(t):
+    """Lua/JSON table keyed by item id -> {int: value}. Empty tables may arrive as []."""
+    if isinstance(t, dict):
+        return {int(k): v for k, v in t.items()}
+    return {}
+
+
+def load(path):
+    """Return [(profile, [session, ...])] from a SavedVariables file or a /kfarm export paste."""
+    text = Path(path).read_text(encoding="utf-8", errors="replace")
+    m = re.search(r"KFX1\s+(\{.*\})", text, re.S)
+    if m:
+        data = json.loads(m.group(1).replace("||", "|"))
+        return [(data.get("char", "export"), as_list(data.get("sessions")))]
+    db = parse_saved_variables(text).get("KiwiFarmDB") or {}
+    return [(k, as_list(cfg["history"])) for k, cfg in db.items()
+            if isinstance(cfg, dict) and isinstance(cfg.get("history"), (dict, list))]
 
 
 # ---------------------------------------------------------------- pricing
 class Pricer:
     def __init__(self):
         self.catalog = w.items()
+        self.vendor_sells = set(w.vendor_goods())
         self.cache = {}
 
-    def price(self, item_id, vendor):
-        """(unit value, source, AH net or None, avg listed) for one item."""
-        if item_id in self.cache:
-            return self.cache[item_id]
-        ah_net, avg_qty = None, 0
-        if str(item_id) in self.catalog or item_id in self.catalog:
-            since = int(time.time()) - 7 * 86400
-            rows = w.rows_as_dicts(w.item_history(item_id, since=since))
-            mp = [r["min_price"] for r in rows if r["min_price"]]
-            if mp:
-                ah_net = st.median(mp) * AH_CUT
-                avg_qty = st.mean(r["qty"] or 0 for r in rows)
-        if ah_net is not None and ah_net > vendor:
-            out = (ah_net, "AH", ah_net, avg_qty)
-        else:
-            out = (vendor, "vendor", ah_net, avg_qty)
-        self.cache[item_id] = out
-        return out
+    def market(self, item_id):
+        """(AH median lowest price over 7 days or None, avg listed)."""
+        if item_id not in self.cache:
+            med, avg_qty = None, 0
+            if str(item_id) in self.catalog:
+                rows = w.rows_as_dicts(w.item_history(item_id, since=int(time.time()) - 7 * 86400))
+                mp = [r["min_price"] for r in rows if r["min_price"]]
+                if mp:
+                    med, avg_qty = st.median(mp), st.mean(r["qty"] or 0 for r in rows)
+            self.cache[item_id] = (med, avg_qty)
+        return self.cache[item_id]
+
+    def value(self, item_id, vendor):
+        """(unit value, 'AH'|'vendor', AH net or None)."""
+        med, _ = self.market(item_id)
+        net = med * AH_CUT if med else None
+        return (net, "AH", net) if net and net > vendor else (vendor, "vendor", net)
+
+    def replace_cost(self, item_id):
+        """What it costs to buy one back: vendor price if a vendor sells it, else AH median."""
+        info = self.catalog.get(str(item_id)) or {}
+        if item_id in self.vendor_sells and info.get("purchase_price"):
+            return info["purchase_price"], "vendor"
+        med, _ = self.market(item_id)
+        return (med, "AH") if med else (0, "unknown")
 
 
 def g(copper):
     return w.gold(round(copper or 0))
 
 
-def items_of(t):
-    return {int(k): v for k, v in (t.get("items") or {}).items()}
+def gph(copper, seconds):
+    return copper / 10000 / (seconds / 3600) if seconds else 0.0
 
 
-def value_items(pricer, items):
+# ---------------------------------------------------------------- analysis
+def analyse(pricer, h):
+    """Everything the report, the farm-log row, --zones and --csv need for one session."""
+    items = as_dict(h.get("items"))
     rows = []
     for iid, it in items.items():
         qty, vendor = it.get("qty", 0), it.get("vendor", 0) or 0
-        unit, src, ah_net, avg_qty = pricer.price(iid, vendor)
+        unit, src, ah_net = pricer.value(iid, vendor)
         rows.append({"id": iid, "name": it.get("name", "?"), "q": it.get("q", -1), "qty": qty,
-                     "vendor": vendor, "unit": unit, "src": src, "ah_net": ah_net,
-                     "avg_qty": avg_qty, "total": unit * qty})
+                     "vendor": vendor, "unit": unit, "src": src, "ah_net": ah_net, "total": unit * qty})
     rows.sort(key=lambda r: -r["total"])
-    return rows
+    unit_of = {r["id"]: r["unit"] for r in rows}
 
+    def items_value(d):
+        out = 0
+        for iid, qty in as_dict(d).items():
+            if iid not in unit_of:
+                unit_of[iid] = pricer.value(iid, 0)[0]
+            out += unit_of[iid] * (qty if isinstance(qty, (int, float)) else qty.get("qty", 0))
+        return out
 
-def report(pricer, h, level):
+    # bags: consumables used, and items that reached the bags without a loot message
+    used, unlogged = [], []
+    for iid, b in as_dict(h.get("bagDiff")).items():
+        d, q = b.get("d", 0), b.get("q")
+        name = b.get("name") or (pricer.catalog.get(str(iid)) or {}).get("name") or f"item {iid}"
+        if d < 0 and q != 0:
+            cost, src = pricer.replace_cost(iid)
+            used.append({"id": iid, "name": name, "qty": -d, "cost": cost * -d, "src": src})
+        elif d > 0:
+            extra = d - items.get(iid, {}).get("qty", 0)
+            if extra > 0:
+                unlogged.append({"id": iid, "name": name, "qty": extra})
+    used.sort(key=lambda r: -r["cost"])
+
+    coin = h.get("cash", 0) or 0
+    loot = sum(r["total"] for r in rows)
+    repairs = h.get("repairs", 0) or 0
+    consumables = sum(r["cost"] for r in used)
+    boss = {}
+    for name, b in (h.get("bossLoot") or {}).items():
+        boss[name] = {"kills": (h.get("bosses") or {}).get(name, 0), "cash": b.get("cash", 0),
+                      "loot": items_value(b.get("items"))}
+    runs = []
+    for run in as_list(h.get("runs")):
+        rv = items_value({k: v.get("qty", 0) for k, v in as_dict(run.get("items")).items()})
+        rb = sum(b.get("cash", 0) + items_value(b.get("items")) for b in (run.get("bossLoot") or {}).values())
+        runs.append({"zone": run.get("zone"), "inside": run.get("inside", 0), "kills": run.get("kills", 0),
+                     "deaths": run.get("deaths", 0), "combat": run.get("combat", 0), "cash": run.get("cash", 0),
+                     "loot": rv, "boss_value": rb, "bosses": sum((run.get("bosses") or {}).values()),
+                     "value": run.get("cash", 0) + rv})
+    sources = []
+    for key, s in (h.get("sources") or {}).items():
+        sources.append({"key": key, "name": s.get("name") or key, "corpses": s.get("corpses", 0),
+                        "cash": s.get("cash", 0), "loot": items_value(s.get("items"))})
+    sources.sort(key=lambda s: -(s["cash"] + s["loot"]))
     dur = h.get("duration") or 0
-    hours = dur / 3600 if dur else 0
-    runs = as_list(h.get("runs"))
-    rows = value_items(pricer, items_of(h))
-    coin, repairs = h.get("cash", 0), h.get("repairs", 0) or 0
-    vendor_all = sum(r["vendor"] * r["qty"] for r in rows)
-    best_all = sum(r["total"] for r in rows)
-    cheap = sum(r["total"] for r in rows if r["q"] in (0, 1))
-    net = coin + best_all - repairs
-    start = time.strftime("%Y-%m-%d %H:%M", time.localtime(h.get("start", 0)))
-    bosses = h.get("bosses") or {}
+    net = coin + loot - repairs - consumables
+    return {"h": h, "rows": rows, "used": used, "unlogged": unlogged, "coin": coin, "loot": loot,
+            "vendor_all": sum(r["vendor"] * r["qty"] for r in rows), "repairs": repairs,
+            "consumables": consumables, "net": net, "dur": dur, "boss": boss, "runs": runs,
+            "sources": sources, "cheap": sum(r["total"] for r in rows if r["q"] in (0, 1))}
 
-    print(f"\n=== {start}  {h.get('zone', '?')}  {dur / 60:.0f} min, {len(runs)} runs, "
-          f"{h.get('kills', 0)} kills ===")
+
+def start_str(h, fmt="%Y-%m-%d %H:%M"):
+    return time.strftime(fmt, time.localtime(h.get("start", 0)))
+
+
+def farm_log_row(a, level=None):
+    h = a["h"]
+    lvl = level or h.get("levelEnd") or h.get("levelStart") or "?"
+    loot = ", ".join(f"{r['name']}{' x' + str(r['qty']) if r['qty'] > 1 else ''} ({g(r['total'])} {r['src']})"
+                     for r in a["rows"] if r["q"] not in (0, 1))
+    parts = [f"net {g(a['net'])}" + (f", {gph(a['net'], a['dur']):.1f} g/hr" if a["dur"] else ""),
+             f"repairs {g(a['repairs'])}"]
+    if a["consumables"]:
+        parts.append(f"consumables {g(a['consumables'])}")
+    if h.get("deaths"):
+        parts.append(f"{h['deaths']} deaths")
+    if h.get("bosses"):
+        parts.append(f"{sum(h['bosses'].values())} bosses")
+    if h.get("notes"):
+        parts.append(h["notes"])
+    return (f"| {start_str(h, '%Y-%m-%d')} | {lvl} | {h.get('zone', '?')} | {len(a['runs'])} | {a['dur'] / 60:.0f} | "
+            f"{g(a['coin'] + a['cheap'])} | {loot or '-'} | {'; '.join(parts)} |")
+
+
+def report(a):
+    h, dur = a["h"], a["dur"]
+    print(f"\n=== {start_str(h)}  {h.get('zone', '?')}  {dur / 60:.0f} min, {len(a['runs'])} runs, "
+          f"{h.get('kills', 0)} kills, {h.get('deaths', 0)} deaths ===")
+    who = [str(x) for x in (h.get("class"), h.get("levelStart") and f"level {h['levelStart']}",
+                            h.get("ilvl") and f"avg ilvl {h['ilvl']}") if x]
+    if who:
+        print(", ".join(who) + (f"; durability {h['durStart']}% -> {h['durEnd']}%" if h.get("durEnd") is not None else ""))
+    if h.get("combat") and dur:
+        print(f"in combat {h['combat'] / 60:.0f} min ({100 * h['combat'] / dur:.0f}% of the session)")
     if h.get("notes"):
         print(f"notes: {h['notes']}")
     missed = (h.get("skippedLoot") or 0) + (h.get("skippedMoney") or 0)
     if missed:
         print(f"WARNING: {missed} loot/coin messages were hidden by the client and not counted")
-    print(f"{'item':34} {'qual':6} {'qty':>4} {'vendor ea':>12} {'AH net ea':>12} {'valued':>7} {'total':>12}")
-    for r in rows:
+
+    print(f"\n{'item':34} {'qual':6} {'qty':>4} {'vendor ea':>12} {'AH net ea':>12} {'valued':>7} {'total':>12}")
+    for r in a["rows"]:
         ah = g(r["ah_net"]) if r["ah_net"] is not None else "never listed"
         print(f"{r['name'][:34]:34} {QUALITY.get(r['q'], '?'):6} {r['qty']:>4} {g(r['vendor']):>12} "
               f"{ah:>12} {r['src']:>7} {g(r['total']):>12}")
-    print(f"\ncoin {g(coin)}  +  loot {g(best_all)} (all at vendor: {g(vendor_all)})  "
-          f"-  repairs {g(repairs)}  =  {g(net)}")
-    if hours:
-        print(f"g/hr: {net / 10000 / hours:.1f} net  |  {(coin + vendor_all - repairs) / 10000 / hours:.1f} "
-              f"if everything is vendored  |  session clock {dur / 60:.0f} min")
-    if "moneyStart" in h and "moneyEnd" in h:
-        print(f"bag gold change during session: {g(h['moneyEnd'] - h['moneyStart'])} "
-              f"(includes vendor sales and purchases)")
-    if bosses:
-        print("bosses: " + ", ".join(f"{k} x{v}" for k, v in sorted(bosses.items())))
-    for n, run in enumerate(runs, 1):
-        rr = value_items(pricer, items_of(run))
-        rb = run.get("bosses") or {}
-        print(f"  run {n}: {run.get('inside', 0) / 60:5.1f} min inside, {run.get('kills', 0)} kills, "
-              f"coin {g(run.get('cash'))}, loot {g(sum(r['total'] for r in rr))}"
-              + (f", bosses {sum(rb.values())}" if rb else ""))
 
-    loot = ", ".join(f"{r['name']}{' x' + str(r['qty']) if r['qty'] > 1 else ''} ({g(r['total'])} {r['src']})"
-                     for r in rows if r["q"] not in (0, 1))
-    note = f"net {g(net)} after repairs {g(repairs)}" + (f", {net / 10000 / hours:.1f} g/hr" if hours else "")
-    if h.get("notes"):
-        note += f"; {h['notes']}"
+    print(f"\ncoin {g(a['coin'])}  +  loot {g(a['loot'])}  -  repairs {g(a['repairs'])}  "
+          f"-  consumables {g(a['consumables'])}  =  {g(a['net'])}")
+    if dur:
+        vend = a["coin"] + a["vendor_all"] - a["repairs"] - a["consumables"]
+        print(f"g/hr: {gph(a['net'], dur):.1f} net  |  {gph(vend, dur):.1f} if every item is vendored  |  "
+              f"session clock {dur / 60:.0f} min")
+    if "moneyStart" in h and "moneyEnd" in h:
+        print(f"bag gold change: {g(h['moneyEnd'] - h['moneyStart'])} (includes vendor sales and purchases)")
+
+    if a["boss"]:
+        bt = sum(b["cash"] + b["loot"] for b in a["boss"].values())
+        total = a["coin"] + a["loot"]
+        print(f"\nboss vs trash (loot within 60 s of a boss kill counts as the boss's): "
+              f"boss {g(bt)}, trash {g(total - bt)}"
+              + (f" = {gph(total - bt, dur):.1f} g/hr trash" if dur else ""))
+        for name, b in sorted(a["boss"].items(), key=lambda kv: -(kv[1]["cash"] + kv[1]["loot"])):
+            print(f"  {name:30} x{b['kills']}  coin {g(b['cash']):>12}  loot {g(b['loot']):>12}")
+    elif h.get("bosses"):
+        print("bosses: " + ", ".join(f"{k} x{v}" for k, v in sorted(h["bosses"].items())))
+    if a["sources"]:
+        print("\nby loot source (corpse or object; IDs are Wowhead npc/object ids):")
+        for s in a["sources"][:15]:
+            per = (s["cash"] + s["loot"]) / s["corpses"] if s["corpses"] else 0
+            print(f"  {s['name'][:28]:28} {s['key']:>9}  x{s['corpses']:<3} coin {g(s['cash']):>12}  "
+                  f"loot {g(s['loot']):>12}  per corpse {g(per)}")
+    if a["used"]:
+        print("\nconsumables used (left your bags):")
+        for r in a["used"]:
+            print(f"  {r['name'][:34]:34} x{r['qty']:<4} {g(r['cost']):>12} ({r['src']})")
+    if a["unlogged"]:
+        print("\nin your bags but not in the loot log (missed loot, quest rewards or purchases):")
+        for r in a["unlogged"]:
+            print(f"  {r['name'][:34]:34} x{r['qty']}")
+    if h.get("merchant"):
+        print("note: a merchant was visited during the session, so sales and purchases are in the bag numbers")
+    if a["runs"]:
+        print()
+        for n, r in enumerate(a["runs"], 1):
+            print(f"  run {n}: {r['inside'] / 60:5.1f} min inside, {r['kills']} kills, {r['deaths']} deaths, "
+                  f"coin {g(r['cash'])}, loot {g(r['loot'])}" + (f", bosses {r['bosses']}" if r["bosses"] else ""))
     print("\nfarm-log row:")
-    print(f"| {start[:10]} | {level} | {h.get('zone', '?')} | {len(runs)} | {dur / 60:.0f} | "
-          f"{g(coin + cheap)} | {loot or '-'} | {note} |")
+    print(farm_log_row(a))
+
+
+def zones_summary(analyses):
+    by_zone = {}
+    for a in analyses:
+        by_zone.setdefault(a["h"].get("zone", "?"), []).append(a)
+    print(f"\n{'zone':28} {'sessions':>8} {'hours':>6} {'runs':>5} {'net g/hr':>9} {'g/run':>8} {'sd/run':>8} "
+          f"{'runs for ±10%':>13}")
+    for zone, lst in sorted(by_zone.items()):
+        secs = sum(a["dur"] for a in lst)
+        net = sum(a["net"] for a in lst)
+        vals = [r["value"] / 10000 for a in lst for r in a["runs"]]
+        mean = st.mean(vals) if vals else 0
+        sd = st.stdev(vals) if len(vals) > 1 else 0
+        need = math.ceil((1.96 * sd / (0.1 * mean)) ** 2) if mean and sd else "-"
+        print(f"{zone[:28]:28} {len(lst):>8} {secs / 3600:>6.1f} {len(vals):>5} {gph(net, secs):>9.1f} "
+              f"{mean:>8.1f} {sd:>8.1f} {need!s:>13}")
+    print("g/run = coin + loot per run, before repairs; 'runs for ±10%': runs needed before the mean "
+          "is within 10% at 95% confidence")
+
+
+def write_csv(path, analyses):
+    with open(path, "w", newline="") as f:
+        out = csv.writer(f)
+        out.writerow(["session_start", "zone", "run", "minutes_inside", "kills", "deaths", "combat_min",
+                      "coin_g", "loot_g", "boss_value_g", "bosses"])
+        for a in analyses:
+            for n, r in enumerate(a["runs"], 1):
+                out.writerow([start_str(a["h"]), r["zone"], n, round(r["inside"] / 60, 1), r["kills"], r["deaths"],
+                              round(r["combat"] / 60, 1), round(r["cash"] / 1e4, 2), round(r["loot"] / 1e4, 2),
+                              round(r["boss_value"] / 1e4, 2), r["bosses"]])
+    print(f"wrote {path}")
+
+
+def append_rows(rows):
+    text = FARM_LOG.read_text(encoding="utf-8")
+    lines = text.rstrip("\n").split("\n")
+    lines = [l for l in lines if not re.fullmatch(r"\|(\s*\|){8}", l.strip())]  # drop the empty placeholder row
+    added = 0
+    for row in rows:
+        if row not in lines:
+            lines.append(row)
+            added += 1
+    FARM_LOG.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(f"added {added} row(s) to {FARM_LOG.relative_to(ROOT)}" + (" (others already there)" if added < len(rows) else ""))
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("file", help="SavedVariables/KiwiFarm.lua")
+    ap.add_argument("file", help="SavedVariables/KiwiFarm.lua, or a text file holding a /kfarm export")
     ap.add_argument("--last", type=int, default=1, help="how many recent sessions to report (default 1)")
     ap.add_argument("--list", action="store_true", help="list the saved sessions without pricing them")
-    ap.add_argument("--level", default="60")
+    ap.add_argument("--append", action="store_true", help="add the reported sessions to docs/farm-log.md")
+    ap.add_argument("--zones", action="store_true", help="per-zone g/hr and run spread over ALL sessions")
+    ap.add_argument("--csv", metavar="PATH", help="write one row per run, ALL sessions")
+    ap.add_argument("--level", help="override the level column")
     args = ap.parse_args()
 
-    data = parse_saved_variables(Path(args.file).read_text(encoding="utf-8", errors="replace"))
-    found = list(find_histories(data.get("KiwiFarmDB")))
-    if not found:
+    found = load(args.file)
+    if not any(h for _, h in found):
         sys.exit("no farm log in this file: is the modified addon installed, and was a session finished "
                  "(/kfarm finish) before logging out or /reload?")
-    pricer = None
+    pricer, all_an, rows = None, [], []
     for key, history in found:
-        print(f"# profile {key}: {len(history)} sessions")
+        print(f"# {key}: {len(history)} sessions")
         if args.list:
             for n, h in enumerate(history, 1):
-                start = time.strftime("%Y-%m-%d %H:%M", time.localtime(h.get("start", 0)))
-                print(f"  {n:3}. {start} {h.get('zone', '?'):28} {(h.get('duration') or 0) / 60:5.0f} min "
+                print(f"  {n:3}. {start_str(h)} {h.get('zone', '?'):28} {(h.get('duration') or 0) / 60:5.0f} min "
                       f"{len(as_list(h.get('runs')))} runs")
             continue
         pricer = pricer or Pricer()
+        if args.zones or args.csv:
+            all_an += [analyse(pricer, h) for h in history]
         for h in history[-args.last:]:
-            report(pricer, h, args.level)
+            a = analyse(pricer, h)
+            report(a)
+            rows.append(farm_log_row(a, args.level))
+    if args.zones:
+        zones_summary(all_an)
+    if args.csv:
+        write_csv(args.csv, all_an)
+    if args.append and rows:
+        append_rows(rows)
 
 
 if __name__ == "__main__":

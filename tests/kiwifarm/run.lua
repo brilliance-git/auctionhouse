@@ -5,6 +5,7 @@
 local dir = (arg[0]:match("^(.*)[/\\]") or ".") .. "/"
 dofile(dir .. "mock.lua")
 local chunk = assert(loadfile(arg[1] or (dir .. "../../addon/KiwiFarm/KiwiFarm.lua")))
+dofile(dir .. "../../addon/KiwiFarm/Prices.lua") -- loaded first, as in the .toc
 chunk("KiwiFarm")
 local addon = KiwiFarm
 local function ev(e, ...) addon.scripts.OnEvent(addon, e, ...) end
@@ -17,16 +18,30 @@ SlashCmdList.KIWIFARM("start")
 -- run 1
 ev("UNIT_DIED", "SECRETGUID"); ev("UNIT_DIED", "SECRETGUID"); ev("CHAT_MSG_LOOT", "SECRET")
 ev("CHAT_MSG_MONEY", "You loot 1 Gold 20 Silver 5 Copper")
-ev("CHAT_MSG_LOOT", "You receive loot: "..link(14047)..".")
-ev("CHAT_MSG_LOOT", "You receive loot: "..link(2589).."x4.")
+ev("PLAYER_REGEN_DISABLED"); advance(90); ev("PLAYER_REGEN_ENABLED")
 ev("ENCOUNTER_END", 1, "Warlord Krol", 1, 5, 1)
-advance(600)
+-- loot the boss: the corpse GUID is readable, the boss is targeted
+local bossGUID = "Creature-0-4372-0-2-9001-0000ABCD"
+TARGET = bossGUID
+LOOT = { {guid=bossGUID, link=link(14047)}, {guid=bossGUID} }
+ev("LOOT_OPENED"); ev("LOOT_OPENED") -- opened twice: the corpse counts once
+ev("CHAT_MSG_LOOT", "You receive loot: "..link(14047)..".")
+ev("CHAT_MSG_MONEY", "You loot 2 Silver")
+BAGS[14047] = 1
+advance(120) -- boss window over: trash loot
+ev("CHAT_MSG_LOOT", "You receive loot: "..link(2589).."x4.")
+BAGS[2589] = 4
+ev("PLAYER_DEAD")
+advance(480)
 INST.inside=false; ev("ZONE_CHANGED_NEW_AREA")
 ev("CHAT_MSG_SYSTEM", "Krol'dok Stronghold has been reset.")
 advance(60)
 -- run 2
 INST.inside=true; ev("ZONE_CHANGED_NEW_AREA")
 ev("CHAT_MSG_LOOT", "You receive loot: "..link(999).."x2.")
+BAGS[999] = 2
+BAGS[118] = 3       -- 2 potions drunk
+BAGS[4306] = 3      -- looted, but the chat message was hidden
 advance(300)
 -- corpse run, no reset: same run
 INST.inside=false; ev("ZONE_CHANGED_NEW_AREA"); advance(120)
@@ -34,20 +49,21 @@ INST.inside=true; ev("ZONE_CHANGED_NEW_AREA"); advance(200)
 ev("CHAT_MSG_MONEY", "You loot 55 Silver")
 INST.inside=false; ev("ZONE_CHANGED_NEW_AREA")
 -- repair at a vendor
+DUR = 80
 REPAIR = 23456; ev("MERCHANT_SHOW"); REPAIR = 0; MONEY = MONEY - 23456; ev("UPDATE_INVENTORY_DURABILITY"); ev("PLAYER_MONEY"); ev("MERCHANT_CLOSED")
 SlashCmdList.KIWIFARM("note No Deaths, 2 runs")
 SlashCmdList.KIWIFARM("finish")
 SlashCmdList.KIWIFARM("log")
 local h = cfg.history[1]
 assert(#cfg.history==1 and cfg.curLog==nil)
-assert(h.cash==12005+5500, h.cash)
+assert(h.cash==12005+200+5500, h.cash)
 assert(h.items[14047].qty==1 and h.items[2589].qty==4 and h.items[999].qty==2)
 assert(h.vendor==1000+4*13+2*250)
 assert(h.repairs==23456, h.repairs)
 assert(#h.runs==2, #h.runs)
-assert(h.runs[1].inside==600 and h.runs[1].cash==12005 and h.runs[1].bosses["Warlord Krol"]==1)
+assert(h.runs[1].inside==690 and h.runs[1].cash==12205 and h.runs[1].bosses["Warlord Krol"]==1)
 assert(h.runs[2].inside==500 and h.runs[2].cash==5500 and h.runs[2].items[999].qty==2, h.runs[2].inside)
-assert(h.duration==1280, h.duration)
+assert(h.duration==1370, h.duration)
 assert(h.notes=="No Deaths, 2 runs", h.notes)
 assert(h.moneyEnd - h.moneyStart == -23456)
 print("ALL OK")
@@ -70,4 +86,37 @@ local function ser(v, ind)
   elseif type(v)=="string" then return string.format("%q", v)
   else return tostring(v) end
 end
+-- v2 checks
+assert(h.v==2 and h.class=="WARRIOR" and h.levelStart==60 and h.levelEnd==60)
+assert(h.deaths==1 and h.runs[1].deaths==1, h.deaths)
+assert(h.combat==90 and h.runs[1].combat==90, h.combat)
+local bl = h.bossLoot["Warlord Krol"]
+assert(bl and bl.cash==200 and bl.items[14047]==1 and not bl.items[2589], "boss loot")
+local src = h.sources["c9001"]
+assert(src and src.name=="Warlord Krol" and src.corpses==1 and src.items[14047]==1 and src.cash==200, "sources")
+assert(h.bagDiff[118].d==-2 and h.bagDiff[4306].d==3 and h.bagDiff[14047].d==1, "bag diff")
+assert(h.bagsStart==nil and h.merchant==true)
+assert(h.durStart==100 and h.durEnd==80 and h.ilvl==50, tostring(h.durEnd))
+-- export
+SlashCmdList.KIWIFARM("export")
+assert(EDITBOX.text:sub(1,6)=="KFX1 {", EDITBOX.text:sub(1,20))
+local ef = io.open(dir .. "export.txt","w"); ef:write((EDITBOX.text:gsub("||","|"))); ef:close()
+-- idle auto-finish: a second session that goes idle
+SlashCmdList.KIWIFARM("start")
+INST.inside=true; ev("ZONE_CHANGED_NEW_AREA")
+ev("CHAT_MSG_MONEY", "You loot 3 Silver")
+advance(300)
+ev("CHAT_MSG_MONEY", "You loot 4 Silver")   -- last activity
+advance(19*60); for _,fn in ipairs(TICKERS) do fn() end
+assert(cfg.curLog~=nil, "not idle long enough yet")
+advance(2*60); for _,fn in ipairs(TICKERS) do fn() end
+assert(cfg.curLog==nil and #cfg.history==2, "auto-finished")
+local h2 = cfg.history[2]
+assert(h2.duration==300, h2.duration)
+assert(h2.stop - h2.start==300, h2.stop - h2.start)
+assert(h2.runs[1].inside==300, h2.runs[1].inside)
+SlashCmdList.KIWIFARM("idle 0"); assert(cfg.idleFinish==0)
+assert(cfg.priceByQuality[2]["AH:Repo"] and cfg.priceByQuality[0]["AH:Repo"]==nil, "AH prices on by default for white+")
+SlashCmdList.KIWIFARM("prices")
+print("ALL OK v2")
 local f = io.open(dir .. "KiwiFarm.lua","w"); f:write("\nKiwiFarmDB = "..ser(KiwiFarmDB,"").."\n"); f:close()

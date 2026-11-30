@@ -5,8 +5,9 @@ function time() return NOW end
 function advance(s) NOW = NOW + s end
 local function stub() local t; t = setmetatable({}, {__index=function(_,k) return function() return t end end, __call=function() return t end}); return t end
 local frames = {}
-function CreateFrame(_, name)
-  local f = setmetatable({scripts={}}, {__index=function(t,k) return function() end end})
+function CreateFrame(ftype, name)
+  local f = setmetatable({scripts={}, ftype=ftype}, {__index=function(t,k) return function() end end})
+  if ftype=="EditBox" then f.SetText = function(self,t) self.text=t end; EDITBOX = f end
   f.SetScript = function(self,k,fn) self.scripts[k]=fn end
   f.IsVisible = function() return false end
   f.CreateFontString = function() return stub() end
@@ -58,7 +59,8 @@ function GetMoney() return MONEY end
 REPAIR = 0
 function GetRepairAllCost() return REPAIR, REPAIR>0 end
 local ITEMS = { [14047]={"Runecloth",1,1000}, [2589]={"Linen Cloth",1,13}, [999]={"Broken Tooth",0,250} }
-function GetItemInfo(link) local id = tonumber(link:match("item:(%d+)")); local i = ITEMS[id]
+ITEMS[118] = {"Minor Healing Potion",1,15}
+function GetItemInfo(link) local id = tonumber(link) or tonumber(link:match("item:(%d+)")); local i = ITEMS[id]; if not i then return nil end
   return i[1], link, i[2], 50, 50, "", "", 1, "", "", i[3], 4, 0 end
 function IsInGroup() return false end
 function print(...) io.write(table.concat({...}," ").."\n") end
@@ -70,3 +72,26 @@ function IsInRaid() return false end
 function GetNumGroupMembers() return 0 end
 function canaccessvalue(v) return not (type(v)=="string" and v:find("SECRET")) end
 function issecretvalue(v) return v=="SECRETGUID" end
+
+-- added for the v2 farm log
+function UnitClass() return "Warrior", "WARRIOR" end
+function GetInventoryItemLink(_, slot) return slot<=2 and "|Hitem:14047:0|h" or nil end
+function GetInventoryItemDurability(slot) if slot==1 then return DUR, 100 end end
+DUR = 100
+BAGS = { [118]=5 }
+C_Container = { GetContainerNumSlots=function(bag) return bag==0 and 20 or 0 end,
+  GetContainerItemInfo=function(bag, slot)
+    local i = 0
+    for id, n in pairs(BAGS) do i = i + 1; if i==slot then return {stackCount=n, itemID=id} end end
+  end }
+LOOT = {}
+function GetNumLootItems() return #LOOT end
+function GetLootSourceInfo(slot) return LOOT[slot].guid end
+function GetLootSlotLink(slot) return LOOT[slot].link end
+function GetLootSlotType(slot) return LOOT[slot].link and 1 or 2 end
+TARGET = nil
+function UnitGUID(unit) if unit=="player" then return "Player-1" end if unit=="target" then return TARGET end end
+function UnitName(unit) if unit=="target" then return "Warlord Krol" end return "Tank" end
+TICKERS = {}
+C_Timer = { NewTicker=function(_, fn) TICKERS[#TICKERS+1]=fn end }
+UISpecialFrames = {}

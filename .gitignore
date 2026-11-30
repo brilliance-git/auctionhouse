@@ -3,3 +3,4 @@ data/
 __pycache__/
 *.pyc
 tests/kiwifarm/KiwiFarm.lua
+tests/kiwifarm/export.txt
