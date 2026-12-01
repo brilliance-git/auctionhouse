@@ -124,7 +124,7 @@ at 5 per hour, so any run under 12 minutes uses the full cap.
 1. **Gear:** weapon sustain enchant (Recovery, ~3g in materials) + Thorium Shield Spike (~9.50g)
    first; Skullflame Shield (~515g) later. See `docs/farming-gear-2026-11-25.md`.
 2. Do 1–2 timed Krol'dok runs at 60 and record them in `docs/farm-log.md`. Record them with the
-   modified KiwiFarm addon (`addon/KiwiFarm/README.md`) and add them with
+   modified KiwiFarm addon (unzip `dist/KiwiFarm.zip` into `Interface/AddOns`; see `addon/KiwiFarm/README.md`) and add them with
    `scripts/kiwifarm_report.py --append`. Its boss-vs-trash split replaces the trash-coin estimate.
 3. Time one Dire Maul East loop. Switch if it beats Krol'dok's measured g/hr.
 4. Try one Stratholme pack to see whether the "unlikely" tier is too pessimistic.
@@ -148,7 +148,9 @@ scripts/farm_leaderboard.py rank farmable commodities by market gold per day, of
 scripts/dungeon_farm_model.py rough level-60 g/h model for every dungeon farm, ranked by solo viability tier (--reasons)
 scripts/kiwifarm_report.py price a KiwiFarm farm log (SavedVariables or /kfarm export) with Horde AH data; --append, --zones, --csv
 scripts/kiwifarm_prices.py write addon/KiwiFarm/Prices.lua (Horde AH prices for the addon's on-screen g/hr)
-addon/KiwiFarm/           KiwiFarm addon with a per-session, per-run farm log added (install notes inside)
+scripts/build_addon.py    pack addon/KiwiFarm into dist/KiwiFarm.zip (--prices refreshes the AH prices first)
+addon/KiwiFarm/           KiwiFarm addon source with a per-session, per-run farm log added (install notes inside)
+dist/KiwiFarm.zip         the addon, ready to unzip into Interface/AddOns
 tests/kiwifarm/           out-of-game test for the addon changes (lua5.1 tests/kiwifarm/run.lua)
 docs/                     dated analyses and research, plus the farm log
 ```

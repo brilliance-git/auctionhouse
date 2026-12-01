@@ -4,6 +4,7 @@
 -- per-run farm log (config.history) with repairs, bosses, boss vs trash loot, loot sources,
 -- deaths, combat time, bag changes and character info; /kfarm log, note, export, idle and
 -- prices; idle auto-finish; logout/login reminders; a Horde AH price source (Prices.lua);
+-- runs without its optional libraries;
 -- and fixes two small bugs. Released under the GNU GPL v3, like the original (see LICENSE).
 -- ============================================================================
 
@@ -13,7 +14,11 @@ local addonName = ...
 local addon = CreateFrame('Frame', "KiwiFarm", UIParent, BackdropTemplateMixin and "BackdropTemplate")
 
 -- locale
-local L = LibStub('AceLocale-3.0'):GetLocale('KiwiFarm', true)
+-- The libraries are optional: without the Libs and Localization folders (a standalone
+-- install of this modified copy) the texts fall back to English and there is no minimap icon.
+local LibStub = _G.LibStub or function() end
+local L = LibStub('AceLocale-3.0', true)
+L = L and L:GetLocale('KiwiFarm', true) or setmetatable( { HIGH = 'High', MEDIUM = 'Medium', LOW = 'Low' }, { __index = function(_, k) return k end } )
 
 -- game version
 local VERSION = select(4,GetBuildInfo())
@@ -2137,13 +2142,16 @@ addon:SetScript("OnEvent", function(frame, event, name)
 		})
 	end
 	-- minimap icon
-	LibStub("LibDBIcon-1.0"):Register(addonName, LibStub("LibDataBroker-1.1"):NewDataObject(addonName, {
-		type  = "launcher",
-		label = GetAddOnInfo( addonName, "Title"),
-		icon  = iconTexture,
-		OnClick = function(_, button) MinimapButtonMouseClick(button) end,
-		OnTooltipShow = MinimapButtonTooltipShow,
-	}) , config.minimapIcon)
+	local DBIcon, LDB = LibStub("LibDBIcon-1.0", true), LibStub("LibDataBroker-1.1", true)
+	if DBIcon and LDB then
+		DBIcon:Register(addonName, LDB:NewDataObject(addonName, {
+			type  = "launcher",
+			label = GetAddOnInfo( addonName, "Title"),
+			icon  = iconTexture,
+			OnClick = function(_, button) MinimapButtonMouseClick(button) end,
+			OnTooltipShow = MinimapButtonTooltipShow,
+		}) , config.minimapIcon)
+	end
 	-- events
 	addon:SetScript('OnEvent', function(self,event,...) self[event](self,event,...) end)
 	addon:RegisterEvent("PLAYER_REGEN_DISABLED")
@@ -2215,11 +2223,14 @@ SlashCmdList.KIWIFARM = function(args)
 		config.framePos.x, config.framePos.y = 0, 0
 		RestorePosition()
 	elseif arg1 == 'minimap' then
+		local DBIcon = LibStub("LibDBIcon-1.0", true)
 		config.minimapIcon.hide = not config.minimapIcon.hide
-		if config.minimapIcon.hide then
-			LibStub("LibDBIcon-1.0"):Hide(addonName)
+		if not DBIcon then
+			print("|cFF7FFF72KiwiFarm|r no minimap icon: the LibDBIcon library is not installed.")
+		elseif config.minimapIcon.hide then
+			DBIcon:Hide(addonName)
 		else
-			LibStub("LibDBIcon-1.0"):Show(addonName)
+			DBIcon:Show(addonName)
 		end
 	elseif arg1 == 'export' then
 		FarmLog.Export(arg2)

@@ -4,7 +4,7 @@ A copy of KiwiFarm 2.26 by MiCHaeL (CurseForge project 350500, GPLv3), with a **
 added so that test runs can be priced against the Horde AH with `scripts/kiwifarm_report.py`.
 Everything the original addon does still works the same way.
 
-## What was added (version 2.26-ah2)
+## What was added (version 2.26-ah3)
 
 ### The farm log
 One record per session in the SavedVariables (`history`, the last 300 sessions), with one entry
@@ -42,20 +42,30 @@ stays in the same run.
   file loads, it's switched on for white quality and up, so the on-screen "Gold items" and
   "Gold/hour" use max(vendor, AH): the same rule as the report script. `/kfarm prices` shows the
   file's age, and the addon warns at login when it's more than 7 days old.
+- Works without its `Libs` and `Localization` folders, so the zip can be a fresh install.
 - `/kfarm log [n]` prints the last sessions in chat; `/kfarm note <text>` adds a note to the
   session in progress, or to the last one.
 - Two small fixes: the daily-reset list was capped on the wrong list, and `/kfarm resetpos`
   didn't reset the vertical position.
 
 ## Install
-1. Install KiwiFarm from CurseForge or Wago as usual. This copy doesn't include its `Libs`
-   and `Localization` folders.
-2. Copy `KiwiFarm.lua`, `KiwiFarm.toc` and `Prices.lua` from this folder over the ones in
-   `Interface/AddOns/KiwiFarm/` in your Forever client folder.
-3. **Turn off automatic updates for KiwiFarm** in the CurseForge or Wago app, or an update
-   will overwrite the changes. The version on the AddOns screen should read `2.26-ah2`.
-4. To refresh the AH prices: `python3 scripts/kiwifarm_prices.py`, then copy `Prices.lua` again
-   and /reload.
+1. Download **`dist/KiwiFarm.zip`** from the repo (on GitHub: open the file, then "Download raw file").
+2. Close WoW, or be at the character screen.
+3. Unzip it into `Interface/AddOns/` in your Forever client folder. It holds one folder,
+   `KiwiFarm/`. If KiwiFarm is already installed, let it overwrite the files: its `Libs` and
+   `Localization` folders stay, which keeps the minimap icon and translations.
+4. **Turn off automatic updates for KiwiFarm** in the CurseForge or Wago app, or an update will
+   overwrite the changes. The version on the AddOns screen should read `2.26-ah3`.
+
+It also works as a fresh install with no original KiwiFarm: everything records the same, the
+texts are in English, and there is no minimap icon (use `/kfarm`, or right-click the window).
+
+**Updating:** download the zip again and unzip it over the folder. Your data lives in
+`WTF/.../SavedVariables/KiwiFarm.lua`, not in the addon folder, so it is kept.
+
+**Building the zip** (after changing the addon, or to refresh the AH prices):
+`python3 scripts/build_addon.py --prices`, then commit `dist/KiwiFarm.zip` and
+`addon/KiwiFarm/Prices.lua`.
 
 ## How to record a test
 1. At the instance entrance: `/kfarm start`. Don't use the "farm zones" auto-start: it pauses
@@ -90,6 +100,7 @@ within 10% (at 95% confidence).
 - Coin is read from your own "You loot ..." messages, which is right for solo farming.
 
 ## Test (outside the game)
-`lua5.1 tests/kiwifarm/run.lua` runs the addon against a mocked WoW API. It plays out a two-run
+`lua5.1 tests/kiwifarm/run.lua` runs the addon against a mocked WoW API, and
+`lua5.1 tests/kiwifarm/standalone.lua` checks that it works without its libraries. It plays out a two-run
 session (a corpse run, a reset, a boss kill with its loot, a death, combat, potions used, a
 hidden loot message, a repair), an export, and a second session that auto-finishes when idle.
