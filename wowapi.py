@@ -166,9 +166,10 @@ def est_sold(row):
 def gold(copper):
     if copper is None:
         return "-"
-    g, rest = divmod(int(round(copper)), 10000)
+    sign, copper = ("-" if copper < 0 else ""), abs(int(round(copper)))
+    g, rest = divmod(copper, 10000)
     s, c = divmod(rest, 100)
-    return f"{g}g {s:02d}s {c:02d}c" if g else (f"{s}s {c:02d}c" if s else f"{c}c")
+    return sign + (f"{g}g {s:02d}s {c:02d}c" if g else (f"{s}s {c:02d}c" if s else f"{c}c"))
 
 
 def find_items(name, catalog=None, exact=False):

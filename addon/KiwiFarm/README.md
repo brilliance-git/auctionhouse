@@ -1,0 +1,106 @@
+# KiwiFarm, modified for farm testing
+
+A copy of KiwiFarm 2.26 by MiCHaeL (CurseForge project 350500, GPLv3), with a **farm log**
+added so that test runs can be priced against the Horde AH with `scripts/kiwifarm_report.py`.
+Everything the original addon does still works the same way.
+
+## What was added (version 2.26-ah3)
+
+### The farm log
+One record per session in the SavedVariables (`history`, the last 300 sessions), with one entry
+per instance run inside it. Each session and each run holds:
+
+| Data | Notes |
+|---|---|
+| Time | Start, end, session time (pauses excluded); minutes inside the instance per run |
+| Coin, quest gold | From your own "You loot ..." messages |
+| Every item looted | By **item ID**, with name, quality, quantity and the game's vendor price |
+| Kills, deaths | Deaths from `PLAYER_DEAD` |
+| Time in combat | The rest of the session is resting, walking and resetting |
+| Boss kills | By name, from `ENCOUNTER_END` |
+| **Boss loot vs trash** | Coin and items looted within 60 s of a boss kill count as that boss's |
+| **Loot sources** | Each corpse or object looted (Wowhead npc/object ID, and the name if it was your target), with its coin and items. Best effort: if Forever hides the IDs, this stays empty |
+| Repairs | Paid at a merchant while the session is open, or up to 15 minutes after it finished |
+| **Bag change** | Bags are counted at the start and the finish, and the difference is kept: it shows consumables used and loot the log missed |
+| Character | Class, level at start and end, average item level, durability at start and end |
+| Bag gold | At the start and the end, as a cross-check |
+| Hidden messages | Loot and coin messages the client hid from addons (`skippedLoot`, `skippedMoney`) |
+| Notes | From `/kfarm note` |
+
+A new run starts after an instance reset, a logout or another instance. A corpse run or a /reload
+stays in the same run.
+
+### Quality of life
+- **`/kfarm export [n|open]`** opens a window with the last n sessions (default 1) as text, already
+  selected: press Ctrl+C and paste it into a chat. `open` exports the session in progress.
+- **Auto-finish after 20 idle minutes** (no loot, kill, combat or zone change). The idle time is
+  left out of the session. `/kfarm idle <minutes>` changes it, `/kfarm idle 0` turns it off.
+- A **warning when you log out** with a session still open, and a **reminder at login** if a
+  session was left unfinished.
+- **Live AH prices in game.** `Prices.lua` holds the Horde AH price of every item (median lowest
+  price over 7 days, after the 5% cut) and adds a "Horde AH" price source. The first time the
+  file loads, it's switched on for white quality and up, so the on-screen "Gold items" and
+  "Gold/hour" use max(vendor, AH): the same rule as the report script. `/kfarm prices` shows the
+  file's age, and the addon warns at login when it's more than 7 days old.
+- Works without its `Libs` and `Localization` folders, so the zip can be a fresh install.
+- `/kfarm log [n]` prints the last sessions in chat; `/kfarm note <text>` adds a note to the
+  session in progress, or to the last one.
+- Two small fixes: the daily-reset list was capped on the wrong list, and `/kfarm resetpos`
+  didn't reset the vertical position.
+
+## Install
+1. Download **`dist/KiwiFarm.zip`** from the repo (on GitHub: open the file, then "Download raw file").
+2. Close WoW, or be at the character screen.
+3. Unzip it into `Interface/AddOns/` in your Forever client folder. It holds one folder,
+   `KiwiFarm/`. If KiwiFarm is already installed, let it overwrite the files: its `Libs` and
+   `Localization` folders stay, which keeps the minimap icon and translations.
+4. **Turn off automatic updates for KiwiFarm** in the CurseForge or Wago app, or an update will
+   overwrite the changes. The version on the AddOns screen should read `2.26-ah3`.
+
+It also works as a fresh install with no original KiwiFarm: everything records the same, the
+texts are in English, and there is no minimap icon (use `/kfarm`, or right-click the window).
+
+**Updating:** download the zip again and unzip it over the folder. Your data lives in
+`WTF/.../SavedVariables/KiwiFarm.lua`, not in the addon folder, so it is kept.
+
+**Building the zip** (after changing the addon, or to refresh the AH prices):
+`python3 scripts/build_addon.py --prices`, then commit `dist/KiwiFarm.zip` and
+`addon/KiwiFarm/Prices.lua`.
+
+## How to record a test
+1. At the instance entrance: `/kfarm start`. Don't use the "farm zones" auto-start: it pauses
+   the clock whenever you leave the instance, and that leaves the reset time out of g/hr.
+2. Do the runs and the resets as normal. The 5-per-hour cap is part of the real rate.
+3. **Finish before you sell anything** (repairing is fine): `/kfarm finish`. Selling greys first
+   puts the sales into the bag change. Repairs up to 15 minutes after finishing still count.
+4. Optionally `/kfarm note ...` for anything unusual (`/kfarm note Zarmok skipped`).
+5. Get the data out, either way:
+   - `/kfarm export`, Ctrl+C, and paste it into a chat (or save it as a text file); or
+   - `/reload` or log out, and use `WTF/Account/<ACCOUNT>/SavedVariables/KiwiFarm.lua`.
+
+```sh
+python3 scripts/kiwifarm_report.py KiwiFarm.lua             # or export.txt
+python3 scripts/kiwifarm_report.py KiwiFarm.lua --append    # also add the row to docs/farm-log.md
+python3 scripts/kiwifarm_report.py KiwiFarm.lua --zones     # g/hr and run-to-run spread per zone
+python3 scripts/kiwifarm_report.py KiwiFarm.lua --csv runs.csv
+```
+
+The report gives the item table, net g/hr (coin + loot - repairs - consumables), boss loot vs
+trash, loot by source, consumables used, items in your bags that the log missed, each run, and a
+row for `docs/farm-log.md`. `--zones` estimates how many runs a farm needs before its g/hr is
+within 10% (at 95% confidence).
+
+## Limits
+- On Forever the client hides unit IDs, so the original per-mob kill list stays empty and kills
+  are only counted. If the loot-source table also comes out empty, Forever hides loot sources
+  too: boss vs trash then relies on the 60-second window after `ENCOUNTER_END`. If no bosses
+  show up at all, that event doesn't fire for that dungeon: add the kills with `/kfarm note`.
+- The 60-second boss window counts trash looted right after a boss as boss loot. Loot the boss
+  first.
+- Coin is read from your own "You loot ..." messages, which is right for solo farming.
+
+## Test (outside the game)
+`lua5.1 tests/kiwifarm/run.lua` runs the addon against a mocked WoW API, and
+`lua5.1 tests/kiwifarm/standalone.lua` checks that it works without its libraries. It plays out a two-run
+session (a corpse run, a reset, a boss kill with its loot, a death, combat, potions used, a
+hidden loot message, a repair), an export, and a second session that auto-finishes when idle.
