@@ -3,10 +3,10 @@
     python3 scripts/build_addon.py            # pack as is
     python3 scripts/build_addon.py --prices   # refresh Prices.lua from the AH API first
 
-The zip holds one folder, KiwiFarm/. Unzipping it into Interface/AddOns either installs the
-addon on its own or updates an existing KiwiFarm install (its Libs and Localization folders
-are kept, and bring back the minimap icon and translations). The zip is byte-for-byte
-reproducible, so it only changes in git when the addon does.
+The zip holds one folder, KiwiFarm/, with everything in addon/KiwiFarm (including the Libs
+and Localization folders), so unzipping it into Interface/AddOns is a complete install, fresh
+or over an old one. The zip is byte-for-byte reproducible, so it only changes in git when the
+addon does.
 """
 import argparse
 import subprocess
@@ -17,7 +17,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "addon" / "KiwiFarm"
 OUT = ROOT / "dist" / "KiwiFarm.zip"
-FILES = ["KiwiFarm.toc", "KiwiFarm.lua", "Prices.lua", "KiwiFarm.tga", "LICENSE", "README.md"]
+
+def addon_files():
+    """Every file under addon/KiwiFarm, as sorted forward-slash paths (stable zip order)."""
+    return sorted(p.relative_to(SRC).as_posix() for p in SRC.rglob("*") if p.is_file())
 
 
 def main():
@@ -29,7 +32,7 @@ def main():
 
     OUT.parent.mkdir(exist_ok=True)
     with zipfile.ZipFile(OUT, "w", zipfile.ZIP_DEFLATED) as z:
-        for name in FILES:
+        for name in addon_files():
             info = zipfile.ZipInfo(f"KiwiFarm/{name}", date_time=(2026, 1, 1, 0, 0, 0))
             info.compress_type = zipfile.ZIP_DEFLATED
             info.external_attr = 0o644 << 16

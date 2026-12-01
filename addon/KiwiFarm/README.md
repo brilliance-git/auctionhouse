@@ -42,7 +42,8 @@ stays in the same run.
   file loads, it's switched on for white quality and up, so the on-screen "Gold items" and
   "Gold/hour" use max(vendor, AH): the same rule as the report script. `/kfarm prices` shows the
   file's age, and the addon warns at login when it's more than 7 days old.
-- Works without its `Libs` and `Localization` folders, so the zip can be a fresh install.
+- Ships complete: the upstream `Libs` (minimap icon) and `Localization` (translations) folders
+  are in the repo and the zip. The addon still runs if they're missing (English texts, no icon).
 - `/kfarm log [n]` prints the last sessions in chat; `/kfarm note <text>` adds a note to the
   session in progress, or to the last one.
 - Two small fixes: the daily-reset list was capped on the wrong list, and `/kfarm resetpos`
@@ -52,13 +53,10 @@ stays in the same run.
 1. Download **`dist/KiwiFarm.zip`** from the repo (on GitHub: open the file, then "Download raw file").
 2. Close WoW, or be at the character screen.
 3. Unzip it into `Interface/AddOns/` in your Forever client folder. It holds one folder,
-   `KiwiFarm/`. If KiwiFarm is already installed, let it overwrite the files: its `Libs` and
-   `Localization` folders stay, which keeps the minimap icon and translations.
+   `KiwiFarm/`, with everything the addon needs (libraries and translations included), so it
+   works as a fresh install. If KiwiFarm is already installed, let it overwrite the files.
 4. **Turn off automatic updates for KiwiFarm** in the CurseForge or Wago app, or an update will
    overwrite the changes. The version on the AddOns screen should read `2.26-ah3`.
-
-It also works as a fresh install with no original KiwiFarm: everything records the same, the
-texts are in English, and there is no minimap icon (use `/kfarm`, or right-click the window).
 
 **Updating:** download the zip again and unzip it over the folder. Your data lives in
 `WTF/.../SavedVariables/KiwiFarm.lua`, not in the addon folder, so it is kept.
