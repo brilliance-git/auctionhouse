@@ -4,7 +4,7 @@ A copy of KiwiFarm 2.26 by MiCHaeL (CurseForge project 350500, GPLv3), with a **
 added so that test runs can be priced against the Horde AH with `scripts/kiwifarm_report.py`.
 Everything the original addon does still works the same way.
 
-## What was added (version 2.26-ah3)
+## What was added (version 2.26-ah4)
 
 ### The farm log
 One record per session in the SavedVariables (`history`, the last 300 sessions), with one entry
@@ -26,6 +26,10 @@ per instance run inside it. Each session and each run holds:
 | Bag gold | At the start and the end, as a cross-check |
 | Hidden messages | Loot and coin messages the client hid from addons (`skippedLoot`, `skippedMoney`) |
 | Notes | From `/kfarm note` |
+
+**Pausing** (`/kfarm stop`, or logging out) really pauses: run time, combat, kills, loot and
+bag changes stop counting until `/kfarm start`, and a session finished while paused ends at the
+moment it was paused. If you fight while paused, the addon reminds you in chat.
 
 A new run starts after an instance reset, a logout or another instance. A corpse run or a /reload
 stays in the same run.
@@ -56,7 +60,7 @@ stays in the same run.
    `KiwiFarm/`, with everything the addon needs (libraries and translations included), so it
    works as a fresh install. If KiwiFarm is already installed, let it overwrite the files.
 4. **Turn off automatic updates for KiwiFarm** in the CurseForge or Wago app, or an update will
-   overwrite the changes. The version on the AddOns screen should read `2.26-ah3`.
+   overwrite the changes. The version on the AddOns screen should read `2.26-ah4`.
 
 **Updating:** download the zip again and unzip it over the folder. Your data lives in
 `WTF/.../SavedVariables/KiwiFarm.lua`, not in the addon folder, so it is kept.

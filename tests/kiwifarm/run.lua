@@ -87,7 +87,7 @@ local function ser(v, ind)
   else return tostring(v) end
 end
 -- v2 checks
-assert(h.v==2 and h.class=="WARRIOR" and h.levelStart==60 and h.levelEnd==60)
+assert(h.v==3 and h.class=="WARRIOR" and h.levelStart==60 and h.levelEnd==60)
 assert(h.deaths==1 and h.runs[1].deaths==1, h.deaths)
 assert(h.combat==90 and h.runs[1].combat==90, h.combat)
 local bl = h.bossLoot["Warlord Krol"]
@@ -116,6 +116,48 @@ assert(h2.duration==300, h2.duration)
 assert(h2.stop - h2.start==300, h2.stop - h2.start)
 assert(h2.runs[1].inside==300, h2.runs[1].inside)
 SlashCmdList.KIWIFARM("idle 0"); assert(cfg.idleFinish==0)
+-- paused session (the 2026-12-03 case): start, 3 min of farming, /kfarm stop, then fighting,
+-- quest turn-ins and selling while paused, and /kfarm finish much later. Nothing after the pause counts.
+INST.inside=true; ev("ZONE_CHANGED_NEW_AREA")
+BAGS = { [118]=5, [12840]=28 }
+SlashCmdList.KIWIFARM("start")
+local t0 = time()
+ev("PLAYER_REGEN_DISABLED"); advance(60); ev("PLAYER_REGEN_ENABLED")
+ev("UNIT_DIED", "SECRETGUID")
+ev("CHAT_MSG_LOOT", "You receive loot: "..link(2589).."x2."); BAGS[2589] = 2
+advance(120)
+SlashCmdList.KIWIFARM("stop")
+local tPause = time()
+advance(600); ev("PLAYER_REGEN_DISABLED"); advance(100); ev("PLAYER_REGEN_ENABLED") -- fighting while paused
+ev("UNIT_DIED", "SECRETGUID")
+advance(2000); INST.inside=false; ev("ZONE_CHANGED_NEW_AREA")
+BAGS[12840] = nil; BAGS[2589] = nil                                       -- turned in and sold while paused
+ev("MERCHANT_SHOW"); ev("MERCHANT_CLOSED")
+advance(3000)
+SlashCmdList.KIWIFARM("finish")
+local p = cfg.history[#cfg.history]
+assert(p.duration==180, p.duration)
+assert(p.stop==tPause and p.stop-p.start==180, p.stop-p.start)
+assert(p.runs[1].inside==180, p.runs[1].inside)
+assert(p.combat==60 and p.kills==1, p.combat)
+assert(p.bagDiff[2589].d==2 and p.bagDiff[12840]==nil, "bag change only while running")
+assert(not p.merchant)
+assert(#p.pauses==1 and p.pauses[1].stop==tPause)
+-- pause and resume: both active parts count, the gap does not
+INST.inside=true; ev("ZONE_CHANGED_NEW_AREA")
+BAGS = { [118]=5 }
+SlashCmdList.KIWIFARM("start")
+advance(300); BAGS[118] = 4
+SlashCmdList.KIWIFARM("stop"); advance(900); BAGS[118] = 1        -- potions used while paused: not counted
+SlashCmdList.KIWIFARM("start"); advance(200); BAGS[118] = 0
+ev("CHAT_MSG_MONEY", "You loot 1 Silver")
+SlashCmdList.KIWIFARM("finish")
+local r = cfg.history[#cfg.history]
+assert(r.duration==500, r.duration)
+assert(r.runs[1].inside==500 and #r.runs==1, r.runs[1].inside)
+assert(r.bagDiff[118].d==-2, r.bagDiff[118] and r.bagDiff[118].d)
+assert(#r.pauses==2 and r.pauses[1].start)
+print("ALL OK pauses")
 assert(cfg.priceByQuality[2]["AH:Repo"] and cfg.priceByQuality[0]["AH:Repo"]==nil, "AH prices on by default for white+")
 SlashCmdList.KIWIFARM("prices")
 print("ALL OK v2")
