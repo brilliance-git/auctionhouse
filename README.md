@@ -116,6 +116,7 @@ at 5 per hour, so any run under 12 minutes uses the full cap.
 | `docs/instance-loot-values-2026-11-23.md` | The analysis: BoP check, AH and vendor value per instance, g/hr estimates, ranking, and data still needed |
 | `docs/research-prot-warrior-solo-farms-2026-11-23.md` | The original web-research brief (routes, loot tables, sources, exploit warnings) |
 | `docs/farm-leaderboard-2026-11-23.md` | Demand-capped leaderboard of the whole Horde AH: market gold per day, level-60 materials, markets to avoid, what it changes in the plan. Re-run with `scripts/farm_leaderboard.py` (`--rate "Item=units/h"` for demand-capped g/h) |
+| `docs/shuffle-markets-2026-12-03.md` | Craft → disenchant shuffles: the Reddit Leatherworking shuffle checked (shoulders → Large Radiant still ~30–40s per craft), every shuffle market capped by demand (~90–120g/day in total at a 10% share), Dark Iron smelting, what to verify in game. Re-run with `scripts/shuffle_scan.py` |
 | `docs/farm-log.md` | Measured runs: fill this in after every test session |
 | `addon/KiwiFarm/README.md` | The modified KiwiFarm addon that records test sessions (coin, every item by ID, boss loot vs trash, deaths, combat time, consumables, repairs, each run) and shows live Horde AH g/hr; how to export and price them with `scripts/kiwifarm_report.py` |
 | `docs/findings-2026-11-22.md` | Fishing comparison and market-cornering scan (Waylaid Crates etc.) |
