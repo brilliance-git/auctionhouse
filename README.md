@@ -145,6 +145,7 @@ scripts/item_report.py    price check any item(s)
 scripts/dungeon_drops.py  price the researched drops for each instance
 scripts/fetch_snapshots.py download every snapshot, the catalog, vendor goods and recipes to data/ (~50 MB, git-ignored)
 scripts/farm_leaderboard.py rank farmable commodities by market gold per day, offline from data/
+scripts/shuffle_scan.py   craft -> disenchant / sell / vendor profit for every recipe, demand-capped, offline from data/
 scripts/dungeon_farm_model.py rough level-60 g/h model for every dungeon farm, ranked by solo viability tier (--reasons)
 scripts/kiwifarm_report.py price a KiwiFarm farm log (SavedVariables or /kfarm export) with Horde AH data; --append, --zones, --csv
 scripts/kiwifarm_prices.py write addon/KiwiFarm/Prices.lua (Horde AH prices for the addon's on-screen g/hr)
