@@ -207,14 +207,18 @@ def analyse(pricer, h):
             out += unit_of[iid] * (qty if isinstance(qty, (int, float)) else qty.get("qty", 0))
         return out
 
-    # bags: consumables used, and items that reached the bags without a loot message
-    used, unlogged = [], []
+    # bags: consumables used, other items that left (sold, turned in), and items that reached
+    # the bags without a loot message. Only the Consumable item class counts as used up.
+    used, gone, unlogged = [], [], []
     for iid, b in as_dict(h.get("bagDiff")).items():
         d, q = b.get("d", 0), b.get("q")
         name = b.get("name") or (pricer.catalog.get(str(iid)) or {}).get("name") or f"item {iid}"
-        if d < 0 and q != 0:
+        info = pricer.catalog.get(str(iid)) or {}
+        if d < 0 and q != 0 and info.get("item_class") == "Consumable":
             cost, src = pricer.replace_cost(iid)
             used.append({"id": iid, "name": name, "qty": -d, "cost": cost * -d, "src": src})
+        elif d < 0:
+            gone.append({"id": iid, "name": name, "qty": -d})
         elif d > 0:
             extra = d - items.get(iid, {}).get("qty", 0)
             if extra > 0:
@@ -244,7 +248,7 @@ def analyse(pricer, h):
     sources.sort(key=lambda s: -(s["cash"] + s["loot"]))
     dur = h.get("duration") or 0
     net = coin + loot - repairs - consumables
-    return {"h": h, "rows": rows, "used": used, "unlogged": unlogged, "coin": coin, "loot": loot,
+    return {"h": h, "rows": rows, "used": used, "gone": gone, "unlogged": unlogged, "coin": coin, "loot": loot,
             "vendor_all": sum(r["vendor"] * r["qty"] for r in rows), "repairs": repairs,
             "consumables": consumables, "net": net, "dur": dur, "boss": boss, "runs": runs,
             "sources": sources, "cheap": sum(r["total"] for r in rows if r["q"] in (0, 1))}
@@ -283,6 +287,12 @@ def report(a):
         print(", ".join(who) + (f"; durability {h['durStart']}% -> {h['durEnd']}%" if h.get("durEnd") is not None else ""))
     if h.get("combat") and dur:
         print(f"in combat {h['combat'] / 60:.0f} min ({100 * h['combat'] / dur:.0f}% of the session)")
+    resumed = [p for p in as_list(h.get("pauses")) if p.get("start")]
+    if resumed:
+        print(f"paused and resumed {len(resumed)} time(s); pauses are left out of the clock, runs and bags")
+    elif h.get("v", 1) < 3 and h.get("stop", 0) - h.get("start", 0) > (h.get("duration") or 0) + 600:
+        print("WARNING: recorded by an older addon version and paused for a while: run times, bag changes and "
+              "combat include the paused time")
     if h.get("notes"):
         print(f"notes: {h['notes']}")
     missed = (h.get("skippedLoot") or 0) + (h.get("skippedMoney") or 0)
@@ -324,6 +334,9 @@ def report(a):
         print("\nconsumables used (left your bags):")
         for r in a["used"]:
             print(f"  {r['name'][:34]:34} x{r['qty']:<4} {g(r['cost']):>12} ({r['src']})")
+    if a["gone"]:
+        print("\nother items that left your bags (sold, turned in or destroyed; not counted as a cost):")
+        print("  " + ", ".join(f"{r['name']} x{r['qty']}" for r in a["gone"]))
     if a["unlogged"]:
         print("\nin your bags but not in the loot log (missed loot, quest rewards or purchases):")
         for r in a["unlogged"]:

@@ -973,7 +973,7 @@ end
 -- ============================================================================
 local FarmLog = {} -- one table, the main chunk is close to Lua's 200-locals limit
 do
-	local LOG_VERSION = 2
+	local LOG_VERSION = 3
 	local LOG_MAX     = 300 -- sessions kept in config.history
 	local BOSS_WINDOW = 60  -- seconds after a boss kill during which loot counts as that boss's
 	local GetMoney = GetMoney
@@ -1001,7 +1001,7 @@ do
 	-- apply fn to the open session and to the run in progress
 	local function Each(fn, ...)
 		local log = config.curLog
-		if log then
+		if log and session.startTime then -- nothing is recorded while the session is paused
 			fn(log, ...)
 			local run = CurRun(log)
 			if run then fn(run, ...) end
@@ -1057,7 +1057,9 @@ do
 		if not log then return end
 		local now = time()
 		local run = log.runs[#log.runs]
-		if inInstance and IsDungeon() then
+		if not session.startTime then -- paused: the run clock stops too
+			if run then RunLeave(run, now) end
+		elseif inInstance and IsDungeon() then
 			if run and run.zone==curZoneName and not run.closed then
 				run.lastIn = run.lastIn or now -- back in the same instance without a reset (corpse run, reload)
 			else
@@ -1079,8 +1081,49 @@ do
 	end
 
 	-- session start / finish -----------------------------------------------------
+	-- add the bag change since log.bagsStart to log.bagAcc (bags count only while the session runs)
+	local function BagSegment(log)
+		if log.bagsStart then
+			local acc, before, after = log.bagAcc or {}, log.bagsStart, BagCounts()
+			for id in pairs(before) do after[id] = after[id] or 0 end
+			for id, n in pairs(after) do
+				local d = n - (before[id] or 0)
+				if d~=0 then acc[id] = (acc[id] or 0) + d end
+			end
+			log.bagAcc, log.bagsStart = acc, nil
+		end
+	end
+	-- session paused (/kfarm stop, logout, or just before a finish)
+	function FarmLog.Pause(at)
+		local log = config.curLog
+		if log and not log.pausedAt then
+			at = at or time()
+			log.pausedAt = at
+			local run = log.runs[#log.runs]
+			if run then RunLeave(run, at) end
+			BagSegment(log)
+			combatStart = nil
+			log.pauses = log.pauses or {}
+			log.pauses[#log.pauses+1] = { stop = at }
+		end
+	end
+	-- session resumed after a pause
+	function FarmLog.Resume()
+		local log = config.curLog
+		if log and log.pausedAt then
+			local now = time()
+			log.pausedAt = nil
+			log.bagsStart = BagCounts()
+			local p = log.pauses and log.pauses[#log.pauses]
+			if p then p.start = now end
+			FarmLog.ZoneChanged()
+		end
+		Activity()
+	end
 	function FarmLog.Start()
-		if not config.curLog then
+		if config.curLog then
+			FarmLog.Resume()
+		else
 			local ilvl, dur = GearInfo()
 			config.curLog = NewTotals({
 				v = LOG_VERSION, char = charKey, class = select(2, UnitClass("player")),
@@ -1097,7 +1140,8 @@ do
 	function FarmLog.Finish(duration, zoneName, stopTime)
 		local log = config.curLog
 		if log then
-			local now = stopTime or time()
+			FarmLog.Pause(stopTime) -- no-op if already paused: then the session ended when it was paused
+			local now = log.pausedAt
 			FarmLog.RunsClose(now)
 			log.stop = now
 			log.duration = duration or 0
@@ -1105,17 +1149,15 @@ do
 			log.moneyEnd = GetMoney()
 			log.levelEnd = UnitLevel("player")
 			log.ilvlEnd, log.durEnd = GearInfo()
-			-- bag change: only the difference is kept, with name and quality
-			local before, after, diff = log.bagsStart or {}, BagCounts(), {}
-			for id in pairs(before) do after[id] = after[id] or 0 end
-			for id, n in pairs(after) do
-				local d = n - (before[id] or 0)
+			-- bag change while the session ran: only the difference is kept, with name and quality
+			local diff = {}
+			for id, d in pairs(log.bagAcc or {}) do
 				if d~=0 then
 					local name, _, q = GetItemInfo(id)
 					diff[id] = { d = d, name = name, q = q }
 				end
 			end
-			log.bagDiff, log.bagsStart = diff, nil
+			log.bagDiff, log.bagAcc, log.pausedAt = diff, nil, nil
 			config.curLog = nil
 			if log.cash>0 or log.vendor>0 or log.kills>0 or #log.runs>0 then
 				local history = config.history or {}
@@ -1243,9 +1285,16 @@ do
 		bossName, bossUntil = name, time() + BOSS_WINDOW
 		Activity()
 	end
+	local warnedPaused
 	function FarmLog.CombatStart()
-		combatStart = time()
-		Activity()
+		if session.startTime then
+			combatStart = time()
+			warnedPaused = nil
+			Activity()
+		elseif config.curLog and not warnedPaused then
+			warnedPaused = true
+			print("|cFF7FFF72KiwiFarm|r |cFFff8000the farm session is paused: nothing is being recorded.|r |cFFffff00/kfarm start|r to resume it, or |cFFffff00/kfarm finish|r to end it.")
+		end
 	end
 	function FarmLog.CombatEnd()
 		if combatStart then
@@ -1266,7 +1315,7 @@ do
 		log.repairs = (log.repairs or 0) + cost
 	end
 	function FarmLog.Merchant()
-		if config.curLog then config.curLog.merchant = true end
+		if config.curLog and session.startTime then config.curLog.merchant = true end
 	end
 end
 
@@ -1374,6 +1423,9 @@ do
 			print("|cFF7FFF72KiwiFarm|r nothing to export: no farm sessions saved yet.")
 			return
 		end
+		if arg~='open' and config.curLog then
+			print("|cFF7FFF72KiwiFarm|r |cFFff8000a session is still open and is not in this export.|r |cFFffff00/kfarm finish|r first, or |cFFffff00/kfarm export open|r for it.")
+		end
 		local text = "KFX1 " .. FarmLog.ToJSON({ char = charKey, exported = time(), sessions = list })
 		ShowText(format("KiwiFarm export (%d session%s): Ctrl+A, Ctrl+C, then paste into chat", #list, #list>1 and "s" or ""), text)
 	end
@@ -1446,9 +1498,10 @@ local function SessionStart(refresh)
 end
 
 -- session stop
-local function SessionStop()
+local function SessionStop(at) -- at: optional stop time (idle auto-finish)
 	if session.startTime then
-		local curTime = time()
+		local curTime = at or time()
+		FarmLog.Pause(curTime)
 		session.duration = (session.duration or 0) + (curTime - (session.startTime or curTime))
 		session.startTime = nil
 		session.endTime = curTime
@@ -1464,12 +1517,9 @@ end
 local function SessionFinish(idleCut) -- idleCut: seconds of idle time to leave out (auto-finish)
 	if type(idleCut)~='number' then idleCut = nil end
 	if session.startTime or session.duration then
-		if idleCut and session.startTime then
-			session.startTime = session.startTime + idleCut
-		end
-		local curTime     = SessionStop()
+		local curTime     = SessionStop(idleCut and time() - idleCut)
 		local zoneName    = session.zoneName
-		FarmLog.Finish(session.duration, zoneName, idleCut and curTime - idleCut)
+		FarmLog.Finish(session.duration, zoneName)
 		session.endTime   = nil
 		session.zoneName  = nil
 		if session.moneyCash>0 or session.moneyItems>0 or session.moneyQuests>0 or session.countItems>0 or session.countMobs>0 then
@@ -1983,7 +2033,9 @@ function FarmLog.Print(count)
 	end
 	if config.curLog then
 		local h = config.curLog
-		print( format("Open session: %d runs, %d kills, coin %s, items (vendor) %s", #h.runs, h.kills, FmtMoneyShort(h.cash), FmtMoneyShort(h.vendor)) )
+		print( format("Open session%s: %d runs, %d kills, coin %s, items (vendor) %s",
+			session.startTime and "" or " |cFFff8000(paused: /kfarm start to resume, /kfarm finish to end)|r",
+			#h.runs, h.kills, FmtMoneyShort(h.cash), FmtMoneyShort(h.vendor)) )
 	end
 end
 
