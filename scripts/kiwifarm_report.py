@@ -32,6 +32,18 @@ import wowapi as w
 
 AH_CUT = 0.95
 FARM_LOG = ROOT / "docs" / "farm-log.md"
+NPC_DOCS = ROOT / "docs"
+
+
+def known_npcs():
+    """{npc id: (name, is_boss)} from the Wowhead drop-table docs ("**Name** (trash), npc 123")."""
+    out = {}
+    for f in NPC_DOCS.glob("wowhead-drops-*.md"):
+        for name, tag, npc in re.findall(r"\*\*([^*]+)\*\*(?: \(([^)]+)\))?,? npc (\d+)", f.read_text(encoding="utf-8")):
+            out[int(npc)] = (name, tag not in ("trash",))
+    return out
+
+
 QUALITY = {-1: "?", 0: "grey", 1: "white", 2: "green", 3: "blue", 4: "epic", 5: "legendary"}
 
 
@@ -241,10 +253,11 @@ def analyse(pricer, h):
                      "deaths": run.get("deaths", 0), "combat": run.get("combat", 0), "cash": run.get("cash", 0),
                      "loot": rv, "boss_value": rb, "bosses": sum((run.get("bosses") or {}).values()),
                      "value": run.get("cash", 0) + rv})
-    sources = []
+    sources, npcs = [], known_npcs()
     for key, s in (h.get("sources") or {}).items():
-        sources.append({"key": key, "name": s.get("name") or key, "corpses": s.get("corpses", 0),
-                        "cash": s.get("cash", 0), "loot": items_value(s.get("items"))})
+        npc = npcs.get(int(key[1:])) if key[:1] == "c" and key[1:].isdigit() else None
+        sources.append({"key": key, "name": s.get("name") or (npc and npc[0]) or key, "corpses": s.get("corpses", 0),
+                        "cash": s.get("cash", 0), "loot": items_value(s.get("items")), "boss": bool(npc and npc[1])})
     sources.sort(key=lambda s: -(s["cash"] + s["loot"]))
     dur = h.get("duration") or 0
     net = coin + loot - repairs - consumables
@@ -314,7 +327,15 @@ def report(a):
     if "moneyStart" in h and "moneyEnd" in h:
         print(f"bag gold change: {g(h['moneyEnd'] - h['moneyStart'])} (includes vendor sales and purchases)")
 
-    if a["boss"]:
+    boss_src = [s for s in a["sources"] if s["boss"]]
+    if boss_src:
+        bt = sum(s["cash"] + s["loot"] for s in boss_src)
+        total = a["coin"] + a["loot"]
+        print(f"\nboss vs trash (from the corpse each item came from): boss {g(bt)}, trash {g(total - bt)}"
+              + (f" = {gph(total - bt, dur):.1f} g/hr trash" if dur else ""))
+        for s in boss_src:
+            print(f"  {s['name']:30} x{s['corpses']}  coin {g(s['cash']):>12}  loot {g(s['loot']):>12}")
+    elif a["boss"]:
         bt = sum(b["cash"] + b["loot"] for b in a["boss"].values())
         total = a["coin"] + a["loot"]
         print(f"\nboss vs trash (loot within 60 s of a boss kill counts as the boss's): "
@@ -325,7 +346,7 @@ def report(a):
     elif h.get("bosses"):
         print("bosses: " + ", ".join(f"{k} x{v}" for k, v in sorted(h["bosses"].items())))
     if a["sources"]:
-        print("\nby loot source (corpse or object; IDs are Wowhead npc/object ids):")
+        print("\nby loot source (corpse or object; IDs are Wowhead npc/object ids; names from docs/wowhead-drops-*):")
         for s in a["sources"][:15]:
             per = (s["cash"] + s["loot"]) / s["corpses"] if s["corpses"] else 0
             print(f"  {s['name'][:28]:28} {s['key']:>9}  x{s['corpses']:<3} coin {g(s['cash']):>12}  "

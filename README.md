@@ -84,7 +84,7 @@ Conservative / optimistic figures.
 
 | Role | Farm | Why | Status |
 |---|---|---|---|
-| **Baseline (reliable)** | **Krol'dok Stronghold** | ~50 g/hr: **41.2 g/hr from 6 bosses at real sell prices** (BoP blues plus the Expert Campfire blueprint, 4.3%, ~27g) **+ ~8 g/hr trash coin (estimate)**. Mobs 42–45, so trivial at 60. Ogre Key shortcut. See `docs/kroldok-model-2026-11-23.md` | modelled; **needs timed runs** |
+| **Baseline (reliable)** | **Krol'dok Stronghold** | ~50 g/hr: **41.2 g/hr from 6 bosses at real sell prices** (BoP blues plus the Expert Campfire blueprint, 4.3%, ~27g) **+ ~8 g/hr trash coin (estimate)**. Mobs 42–45. Ogre Key shortcut. See `docs/kroldok-model-2026-11-23.md` | **first run 2026-12-03: 9.3 g/hr, partial** (1 of 6 bosses; died on a 6-mob pack after Grox, ranged mobs the problem at ilvl ~54). Trash 8.0 g/hr measured. Not trivial solo yet; see `docs/farm-log.md` |
 | **Test first (maybe)** | **Dire Maul East: Pusillin > Zevrim > Hydrospawn > lashers > Alzzin (12 min)** | ~56 / 86 g/hr from real drop tables (Alzzin 1.94 blues, Pusillin 1.35 greens): above Krol'dok on conservative numbers. Non-elite melee lashers suit rage; Alzzin and Lethtendris cast. See `docs/dire-maul-maraudon-real-drops-2026-11-25.md` | not tested solo |
 | **Reliable backup** | **Maraudon: Princess loop (12 min)** | ~41 / 64 g/hr (Princess Theradras 1.89 blues). Mobs 44–52. Next: **Zul'Farrak graveyard + pyramid (15 min) ~39 / 55** (real drop tables, `docs/uldaman-zf-sm-real-drops-2026-11-25.md`) | not tested |
 | Other "maybe" | BRD entrance loop (~34 / 54), Alcaz Prison (~29 / 48), Sunken Temple Jammal'an + Ogom (~20 / 30; the balcony trolls drop no blues) | see `docs/dungeon-loops-15min-2026-11-25.md` | not tested |
