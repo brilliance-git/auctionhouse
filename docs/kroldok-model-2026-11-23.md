@@ -33,7 +33,9 @@ Aquamarine (0.06% each).
 ## Krol'dok Battlegear set: farming value
 **The player already has the full 5-piece set.** For reference: Helmet and Chest drop from
 Nar'gurk; Pauldrons, Legplates and Gauntlets from Twilight Outrider trash (~1% each, BoP;
-Wowhead Forever, confirmed 25 Nov 2026).
+Wowhead Forever, confirmed 25 Nov 2026). As of 3 Dec 2026 only the Chest and Legplates are
+worn, alongside 5 Battlegear of Valor pieces, whose 5-piece heal on hit beats the Krol'dok
+4-piece (see `farming-gear-2026-11-25.md`, section 8). Either way no set piece is a farming goal.
 - (2) +100 armor
 - (3) +5 Defense
 - (4) Chance on block to heal for 14–23. **Healing is doubled in Strongholds and Cities**, and
