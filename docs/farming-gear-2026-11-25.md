@@ -15,6 +15,13 @@ hit, when struck or on block).
 Horde AH prices for the BoE items are in section 6. They come from the live Horde AH, never
 the neutral house.
 
+> **Update 2026-12-03: checked against the gear actually equipped.** The character wears
+> **5 Battlegear of Valor pieces** (helm, bracers, gauntlets, belt, boots) and only **2 Krol'dok
+> pieces** (chest, legs). In Forever the **Valor 5-piece bonus is a heal on hit: 88–132 health
+> and 10 rage**, far stronger than Krol'dok's 4-piece heal on block (14–23). Sections 2, 5 and 8
+> now treat the Valor 5-piece as the core of the build: don't swap any Valor piece out until
+> you have a 6th one.
+
 ## Short answer
 1. **Sustain first.** Put a healing enchant on your weapon:
    - **Enchant Weapon – Recovery** is a new Forever enchant. You buy it with Merchant's Favor.
@@ -32,7 +39,8 @@ the neutral house.
    Against our out-levelled farms (mobs 42–52) they don't matter, so don't pay for them yet.
 5. **Pick up what drops on your own loops:**
    - Blackstone Ring from the Maraudon Princess (44%).
-   - Razor Gauntlets from Alzzin and Satyr's Bow from Zevrim, both on the Dire Maul East loop.
+   - Satyr's Bow from Zevrim on the Dire Maul East loop. (Razor Gauntlets from Alzzin would
+     break your Valor 5-piece: see section 8.)
    - Fist of the Damned from Ogom in Sunken Temple: a life-stealing weapon with +2 Defense.
 
 ## 1. Forever mechanics that decide what's worth having
@@ -59,7 +67,8 @@ the neutral house.
 | **Enchant Weapon – Recovery** | Heals 5% of max health when your melee attack is dodged or parried; 10 s internal cooldown | Enchanting 140 | – | Recipe: 45 Merchant's Favor from Beneris, Durotar Supply and Logistics (just west of the Crossroads). Mats: 6 Soul Dust, 4 Large Glimmering Shard, 6 Greater Astral Essence, 4 Pyrite, 4 Silver Ore | **Best sustain per gold.** Procs less against lower-level mobs (they dodge and parry less), so it's weaker at Krol'dok and Maraudon, better at DME and up |
 | **Enchant Weapon – Lifestealing** | Chance on hit to steal life | Enchanting | – | Formula ~50g on the Horde AH (thin, ~6 listed) | Procs on your hits, so it works on any mob level |
 | **Skullflame Shield** | When struck in melee: 3% chance to steal 270 life. When struck: 2% chance of 90–140 Fire damage to all targets around you. 2256 armor, 40 block | 54 | **BoE** | World drop | **Best farming shield.** Heal and AoE together, and big pulls mean many procs |
-| Krol'dok Battlegear (4-piece) | Chance on block to heal; **doubled in Strongholds** | – | BoP | Krol'dok Stronghold | Built for the baseline farm (see `kroldok-model-2026-11-23.md`) |
+| **Battlegear of Valor (5-piece)** | Chance on melee attack to heal 88–132 and generate 10 rage. (2) +8 all resistances, (3) +15 Strength, (4) when struck, 10% chance to remove a Disarm (60 s cooldown), (6) +15 health per 5 s | 52–57 | Bracers, gauntlets, belt **BoE**; helm, boots, spaulders, breastplate, legplates BoP | Dungeon Set 1: Horde AH (bracers ~7g, belt ~5g, gauntlets ~23g); helm, boots and the rest from level-60 dungeon bosses | **The strongest heal on hit found, and it adds rage. Equipped (5 pieces) as of 3 Dec 2026** |
+| Krol'dok Battlegear (4-piece) | Chance on block to heal 14–23 (1 s cooldown); **doubled in Strongholds and Cities** | – | BoP | Krol'dok Stronghold | Much weaker than Valor 5-piece. The character wears only 2 pieces (chest, legs) for +100 armor |
 | **Fist of the Damned** | Chance on hit: steals 56 life. +2 Defense | 49 | BoP | Ogom the Wretch, Sunken Temple | **On the Sunken Temple "maybe" loop** (Jammal'an + Ogom) |
 | Wraith Scythe | Chance on hit: steals 49 life (×2 vs Undead) | 51 | BoP | Boss drop, Blackrock Depths | BRD isn't one of our loops |
 | The Cruel Hand of Timmy | Chance on hit: steals 85 life | 55 | BoP | Timmy the Cruel, Stratholme | "Unlikely" tier dungeon |
@@ -146,14 +155,15 @@ farming, use **Survivability** as the target and **Affordable** as the path.
 1. **Weapon enchant: Recovery or Lifestealing.** Cheapest sustain.
 2. **Thorium Shield Spike** on your current shield (~9.50g).
 3. **Pix Xizzix pieces and Defender's Grip Stabilizer:** Krol'dok benefits most.
-4. **Valor BoE bracers and belt** now that they're cheap: Bracers ~7g, Belt ~5g on the Horde
-   AH (section 6). Skip the Gauntlets (~23g) while you're wearing the full Krol'dok set
-   (section 8).
+4. **Battlegear of Valor 5-piece: done** (helm, bracers, gauntlets, belt, boots equipped on
+   3 Dec 2026). Keep all five on: the 5-piece heal on hit is the build's main sustain. A 6th
+   piece (Spaulders, Breastplate or Legplates of Valor) adds +15 health per 5 s and frees one
+   slot for a non-set upgrade such as the Girdle of Extracted Answers.
 5. **Farm your own upgrades while you farm gold:**
    - Blackstone Ring on the Princess loop.
    - Fist of the Damned from Ogom.
-   - Girdle of Extracted Answers from Alcaz.
-   - Razor Gauntlets and Satyr's Bow on the DME test runs.
+   - Girdle of Extracted Answers from Alcaz (wear it only once you have a 6th Valor piece).
+   - Satyr's Bow on the DME test runs. (Razor Gauntlets would break the Valor 5-piece: skip.)
 6. **Skullflame Shield only later,** once gold allows: ~515g on the Horde AH, about 10 hours of
    Krol'dok for one proc item. Then the Heroism questline, over time. (The **Force Reactive
    Disk** isn't in the game until Molten Core is released.)
@@ -221,44 +231,48 @@ cap of 165. Per ConquestCapped (not confirmed officially), it drops from the bos
 55+ dungeons. **The Dire Maul East loop earns it; Krol'dok and Maraudon don't.** The cap
 means one 125-Real trinket at a time.
 
-| Slot | Get now | Where | Chance | How likely | Later / goal |
+Equipped gear checked from an in-game screenshot on **3 Dec 2026**. "Have" means it's on now.
+
+| Slot | Equipped now | Keep or replace? | Next upgrade: where | Chance | How likely |
 |---|---|---|---|---|---|
-| **Head** | **Have:** Krol'dok Warplate Helmet (set) | – | – | **Done** | Faceguard of Heroism (Dungeon Set 2 questline: group content). Helm of the Executioner: Baron Rivendare, Strat, 17%: unlikely |
-| **Neck** | Horn of Ve'han | Quest "Work Well Done" (level 60, both factions) | quest | **Likely** | – |
-| **Shoulders** | **Have:** Krol'dok Warplate Pauldrons (set) | – | – | **Done** | Spaulders of Valor: Warchief Rend Blackhand, UBRS, 19%: unlikely solo (BoP: never listed on the Horde AH, so it can't be bought). Pauldrons of Heroism (questline) |
-| **Cloak** | Stalwart Cloak | Pix Xizzix, 75 Reals | currency | **Possible** (needs DME runs for Reals) | – |
-| **Chest** | **Have:** Krol'dok Warplate Chest (set) | – | – | **Done** | Breastplate of Heroism (questline). Demon Forged Breastplate (heal proc): **certain**, ~85g BoE |
-| **Wrist** | Bracers of Valor | Horde AH | ~7g | **Certain** | Vigorsteel Vambraces: Darkmaster Gandling, Scholomance, 12%: unlikely |
-| **Hands** | **Have:** Krol'dok Warplate Gauntlets (set) | – | – | **Done** | **Razor Gauntlets** (reflect): Alzzin, DME, 18% (~6 runs): possible. Gauntlets of Valor: ~23g on the Horde AH. Either one drops you from 5 set pieces to 4 (see below) |
-| **Waist** | Belt of Valor | Horde AH | ~5g | **Certain** | **Girdle of Extracted Answers** (20–30 per block): The Questioner, Alcaz Prison, 30% (~3 runs): likely if Alcaz passes the test. Valiant's Waistguard: 100 Reals |
-| **Legs** | **Have:** Krol'dok Warplate Legplates (set) | – | – | **Done** | Handcrafted Mastersmith Leggings: Goraluk Anvilcrack, UBRS, 23%; Warmaster Legguards: Rend, 19%: both unlikely |
-| **Feet** | Shalehusk Boots | Panzor the Invincible, BRD (a rare spawn) | 19% when he's up | **Possible** (BRD is "maybe", and Panzor doesn't always spawn) | Sabatons of Heroism (questline) |
-| **Ring 1** | **Blackstone Ring** | Princess Theradras, Maraudon | 44% (~2 runs) | **Very likely** | – |
-| **Ring 2** | **Zarmok's Plated Signet** (+11 block value) | Twilight Commander Zarmok, Krol'dok | 34% (~3 runs) | **Very likely** | Cutthroat's Signet: 75 Reals. Myrmidon's Signet: **certain**, ~50g BoE. Naglering: Golem Lord Argelmach, BRD, 22%: possible |
-| **Trinket 1** | Defender's Grip Stabilizer (block chance doubled in Strongholds) | Pix Xizzix, 125 Reals | currency | **Possible** | – |
-| **Trinket 2** | Royal Seal of Eldre'Thalas | Dire Maul class-book quest (Codex of Defense, per Icy Veins) | quest | **Possible** (needs the book from Dire Maul) | Adaptive Combat Assistant: 125 Reals (after the first trinket, because of the 165 cap) |
-| **Main hand** | **Fist of the Damned** (steals 56 life, +2 Def) + **Recovery** enchant | Ogom the Wretched, Sunken Temple; enchant ~3g in mats | 34% (~3 runs) | **Likely** (Sunken Temple is "maybe") | Scaleguard Scimitar (12 block value): Direhorn Matriarch, Shaper's Terrace, 34%: unlikely |
-| **Shield** | Current shield + **Thorium Shield Spike** | Horde AH | ~9.50g | **Certain** | **The Immovable Object**: Grunnda Wolfheart (AV vendor), ~79.50g at Alterac Valley Exalted: certain once Exalted. **Skullflame Shield**: ~515g BoE: certain, but costly. Draconian Deflector: General Drakkisath, UBRS, 23%: unlikely. Barrier Shield: Dire Maul North tribute chest: unlikely solo |
-| **Ranged** | **Satyr's Bow** | Zevrim Thornhoof, DME | 18% (~6 runs) | **Possible** (DME is "maybe") | Deep Jungle Rifle: Thunderhoof, Shaper's Terrace, 31%: unlikely |
+| **Head** | **Helm of Valor** (set, +27 Sta, +8 health per 5 s) | **Keep** (Valor 5-piece) | Faceguard of Heroism (Dungeon Set 2 questline, needs the Valor pieces): group content | questline | Unlikely solo |
+| **Neck** | Will of the Martyr (+10 Sta, +30 AP) | Replace when you can | **Horn of Ve'han**: quest "Work Well Done" (level 60, both factions) | quest | **Likely** |
+| **Shoulders** | Razorsteel Shoulders (+10 Str, +10 Sta, 1% hit, 3 damage to attackers when struck) | Fine for now | **Spaulders of Valor** (6th Valor piece): Warchief Rend Blackhand, UBRS. If you own the Krol'dok Warplate Pauldrons (+14 Sta, 418 armor, 1% hit), they're a small step up: they turn on Krol'dok 3-piece (+5 Defense) | 18.5% (~5 runs) | Unlikely solo (UBRS) |
+| **Cloak** | Cloak of the Tidemistress (+13 Sta, 97 armor, 0.5% hit) | Fine for now | Stalwart Cloak: Pix Xizzix, 75 Reals | currency | **Possible** (needs DME runs for Reals) |
+| **Chest** | **Krol'dok Warplate Chest** (+13 Defense, Krol'dok 2-piece) | **Keep** | Breastplate of Valor (6th Valor piece): General Drakkisath, UBRS. Costs the Krol'dok 2-piece (+100 armor) | 10.5% (~10 runs) | Unlikely |
+| **Wrist** | **Bracers of Valor** (set) | **Keep** | Vigorsteel Vambraces: Darkmaster Gandling, Scholomance. Would break the Valor 5-piece | 12% | Unlikely; skip |
+| **Hands** | **Gauntlets of Valor** (set, +4 Defense) | **Keep** | Razor Gauntlets (7 damage back per hit): Alzzin, DME. **Would break the Valor 5-piece: skip** | 18% | – |
+| **Waist** | **Belt of Valor** (set, +6 Defense) | **Keep** until you have a 6th Valor piece | **Girdle of Extracted Answers** (20–30 damage per block): The Questioner, Alcaz Prison (you already have his Fingerbreaker Stamp) | 30% (~3 runs) | **Likely**, but wear it only with 6 Valor pieces |
+| **Legs** | **Krol'dok Warplate Legplates** (+19 Sta, +8 Defense, Krol'dok 2-piece) | **Keep** | Legplates of Valor (6th Valor piece): Baron Rivendare, Stratholme. Costs the Krol'dok 2-piece | 9.5% (~11 runs) | Unlikely |
+| **Feet** | **Boots of Valor** (set, +20 Sta) | **Keep** | Shalehusk Boots would break the Valor 5-piece: skip | – | – |
+| **Ring 1** | Ogre Horn Ring (+10 Sta, +3 Defense) | Replace | **Blackstone Ring**: Princess Theradras, Maraudon | 44% (~2 runs) | **Very likely** |
+| **Ring 2** | **Zarmok's Plated Signet** (+11 block value) | **Keep** | Cutthroat's Signet: 75 Reals. Myrmidon's Signet: ~50g BoE (certain). Naglering: Golem Lord Argelmach, BRD, 22% (possible) | – | – |
+| **Trinket 1** | Rune of the Guard Captain (green: 0.7% hit, +14 AP) | **Replace first**: the weakest slot | **Defender's Grip Stabilizer** (+13 Defense; block chance on use, doubled in Strongholds): Pix Xizzix, 125 Reals | currency | **Possible** |
+| **Trinket 2** | **Fingerbreaker Stamp** (+6 Defense) | **Keep** | Royal Seal of Eldre'Thalas (Dire Maul class-book quest), or Adaptive Combat Assistant (125 Reals, after the first trinket because of the 165 cap) | quest / currency | **Possible** |
+| **Main hand** | **Iceblade Hacker** (2.0 speed, 41 Frost per hit plus a Frost proc), enchanted with **Weapon Chain** | **Keep** the weapon | Fist of the Damned (steals 56 life) is weaker now that Valor heals on hit. The real choice is the enchant: **Weapon Chain** (disarm immunity) vs **Recovery or Lifestealing** (sustain). Valor 4-piece already removes disarms 10% of the time | – | – |
+| **Shield** | Intricately Runed Shield (2121 armor, +23 block value) | Keep, add a spike | **Thorium Shield Spike**: Horde AH ~9.50g. Later: **Skullflame Shield** ~515g BoE, or **The Immovable Object** ~79.50g at Alterac Valley Exalted | – | **Certain** (spike) |
+| **Ranged** | Orwin's Axe (green thrown, +4 Str, +4 Sta) | Replace | **Satyr's Bow**: Zevrim Thornhoof, DME | 18% (~6 runs) | **Possible** (DME is "maybe") |
 
-**Krol'dok Battlegear: you have all 5 pieces** (Helmet, Chest, Pauldrons, Legplates,
-Gauntlets), so every set bonus is active:
-- (2) +100 armor.
-- (3) +5 Defense.
-- (4) Heal on block, doubled in Strongholds like Krol'dok.
-- (5) Stacking Stamina when you take damage.
+**The set decision: Valor over Krol'dok.** In Forever the two sets compare like this:
 
-That covers head, shoulders, chest, legs and hands. **Replacing one piece costs only the
-5-piece Stamina stacks; replacing two also loses the heal on block.** So for farming, swap at
-most one set piece, and only for something clearly better. The obvious candidate is Razor
-Gauntlets on the hands, for damage back to attackers. The bracers and belt aren't part of the
-set, so the Valor pieces there cost you nothing.
+| Bonus | Battlegear of Valor (worn: 5) | Krol'dok Battlegear (worn: 2) |
+|---|---|---|
+| 2 pieces | +8 all resistances | +100 armor |
+| 3 pieces | +15 Strength | +5 Defense |
+| 4 pieces | When struck, 10% chance to remove a Disarm (60 s cooldown) | Chance on block to heal 14–23 (doubled in Strongholds and Cities) |
+| 5 pieces | **Chance on melee attack to heal 88–132 and gain 10 rage** | Stacking Stamina when you take damage (up to +20) |
+| 6 pieces | +15 health per 5 s | – |
+
+The Valor 5-piece heal is about five times the Krol'dok 4-piece heal per proc, and it brings
+rage. So the current mix (Valor 5 + Krol'dok 2) is the right one. **Replacing any Valor piece
+drops you to 4 and loses the heal on hit.** The only way to free a slot is a 6th Valor piece
+(Spaulders, Breastplate or Legplates), all of which are UBRS or Stratholme drops.
 
 **In short:**
-- **Within a day of farming:** both rings, the Valor bracers and belt, the Shield Spike and
-  the Recovery enchant, for about 25g. With the set you already have, that covers every slot
-  except neck, cloak, feet, trinkets and ranged.
-- **From the "maybe" tests:** Fist of the Damned, the Girdle, Razor Gauntlets and Satyr's Bow,
-  plus Reals for the vendor pieces.
-- **Group content or a long grind:** the Heroism set, the Scholomance, Stratholme and UBRS
-  drops, and Shaper's Terrace.
+- **Now, for about 10g:** Thorium Shield Spike. Decide whether to trade Weapon Chain for a
+  sustain enchant.
+- **Within a day of farming:** Blackstone Ring (Maraudon) to replace the Ogre Horn Ring.
+- **From the "maybe" tests and Reals:** Defender's Grip Stabilizer to replace the green
+  trinket, Satyr's Bow, Stalwart Cloak, Horn of Ve'han from its quest.
+- **Group content or a long grind:** a 6th Valor piece (then the Girdle on the waist), the
+  Heroism set, Skullflame Shield.
