@@ -2,6 +2,7 @@
 
     python3 scripts/disenchant_cross.py            # reliable and maybe farms
     python3 scripts/disenchant_cross.py --all      # every farm in the model
+    python3 scripts/disenchant_cross.py --median   # shards at their median min price, not the latest
 
 Uses the farms, boss blues per run and item levels from scripts/dungeon_farm_model.py, and
 prices the enchanting shards live on the Horde AH (never the neutral house).
@@ -17,7 +18,7 @@ Disenchant tiers for blue (rare) armour and weapons, checked on Wowhead Forever'
 "disenchanted from" lists (11 Dec 2026): ilvl 41-45 Small Radiant Shard, 46-50 Large Radiant
 Shard, 51-55 Small Brilliant Shard, 56+ Large Brilliant Shard (plus ~1.3% Nexus Crystal).
 Wowhead has no disenchant data for Forever-only items; they're assumed to follow the same tiers.
-Needs Enchanting (225+ for Small Brilliant, 275+ for Large Brilliant, Classic values).
+Needs an enchanter with enough skill for the item level (check the requirement in game).
 Boss greens and their dust and essences are left out: under ~0.3 per boss on most farms.
 """
 import argparse
@@ -48,8 +49,9 @@ def shard_for(ilvl):
     return "Large Brilliant Shard"
 
 
-def prices():
-    """{shard: dict(net g after the 5% cut, listed now, est. sold per day)} from the Horde AH."""
+def prices(use_median=False):
+    """{shard: dict(net g after the 5% cut, listed now, est. sold per day)} from the Horde AH.
+    Latest min price by default; the median min price over the cached history with use_median."""
     cat = w.items()
     out = {}
     for name in SHARDS:
@@ -59,7 +61,7 @@ def prices():
             out[name] = dict(net=0.0, listed=0, sold_d=0.0, missing=True)
             continue
         now = w.item_listings(hits[0][0]).get("listings") or []
-        out[name] = dict(net=s["last"] * 0.95 / 10000, listed=sum(q for _, q in now),
+        out[name] = dict(net=s["median" if use_median else "last"] * 0.95 / 10000, listed=sum(q for _, q in now),
                          sold_d=s["sold_d"], missing=False)
     return out
 
@@ -99,8 +101,11 @@ def cross(f, p, ah):
         vend += runs * n * v1
         de += runs * n * d1
         best += runs * n * max(v1, d1)
-        name = shard_for(round(ilvl))
-        shards[name] = shards.get(name, 0) + runs * n
+        lo, frac = math.floor(ilvl), ilvl - math.floor(ilvl)
+        for lvl, wgt in ((lo, 1 - frac), (lo + 1, frac)):
+            if wgt > 0:
+                name = shard_for(lvl)
+                shards[name] = shards.get(name, 0) + runs * n * wgt
     total = ev["total"] - vend + best      # for Krol'dok, vend is only the blues part of real_boss
     return dict(tier=m.tier(f)[0], coin=ev["trash_h"], vend=vend, de=de, best=best,
                 other=ev["other_h"], total=total, total_vendor=ev["total"], shards=shards)
@@ -109,9 +114,10 @@ def cross(f, p, ah):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--all", action="store_true", help="include the 'unlikely' farms")
+    ap.add_argument("--median", action="store_true", help="price shards at their median min price")
     a = ap.parse_args()
-    p = prices()
-    print("Horde AH shard prices (latest min price, net of the 5% cut):")
+    p = prices(a.median)
+    print(f"Horde AH shard prices ({'median' if a.median else 'latest'} min price, net of the 5% cut):")
     for name in SHARDS:
         s = p[name]
         if s["missing"]:
@@ -128,11 +134,11 @@ def main():
             continue
         rows.append((f, c))
     rows.sort(key=lambda r: (m.TIER_ORDER[r[1]["tier"]], -r[1]["total"]))
-    print(f"\n{'tier':9} {'farm':58} {'coin/h':>6} {'vend/h':>6} {'DE/h':>6} {'best':>5} "
+    print(f"\n{'tier':9} {'farm':62} {'coin/h':>6} {'vend/h':>6} {'DE/h':>6} {'best':>5} "
           f"{'other':>5} {'total':>6} {'(vend)':>6}  shards/h")
     for f, c in rows:
         sh = ", ".join(f"{v:.0f} {k.replace(' Shard', '')}" for k, v in c["shards"].items())
-        print(f"{c['tier']:9} {f['name'][:58]:58} {c['coin']:6.1f} {c['vend']:6.1f} {c['de']:6.1f} "
+        print(f"{c['tier']:9} {f['name'][:62]:62} {c['coin']:6.1f} {c['vend']:6.1f} {c['de']:6.1f} "
               f"{c['best']:5.1f} {c['other']:5.1f} {c['total']:6.1f} {c['total_vendor']:6.1f}  {sh}")
 
 
