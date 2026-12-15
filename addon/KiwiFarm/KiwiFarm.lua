@@ -5,6 +5,7 @@
 -- deaths, combat time, bag changes and character info; /kfarm log, note, export, idle and
 -- prices; idle auto-finish; logout/login reminders; a Horde AH price source (Prices.lua);
 -- runs without its optional libraries;
+-- 2026-12-15: a "disenchant or sell?" tooltip line and /kfarm de;
 -- and fixes two small bugs. Released under the GNU GPL v3, like the original (see LICENSE).
 -- ============================================================================
 
@@ -1465,6 +1466,193 @@ do
 	end
 end
 
+-- ============================================================================
+-- Disenchant or sell? (added in 2.26-ah5)
+-- A tooltip line on green, blue and epic armor and weapons: expected disenchant value,
+-- vendor price, the item's own Horde AH price, and which of the three pays most. Every
+-- AH price (the materials' and the item's) comes from Prices.lua (KiwiFarmPrices).
+-- /kfarm de lists the bag items worth disenchanting. The functions hang off FarmLog
+-- to keep the main chunk's locals down.
+-- ============================================================================
+do
+	-- Enchanting materials by item ID (the same 24 IDs IsEnchantingMat knows).
+	local STRANGE, SOUL, VISION, DREAM, ILLUSION = 10940, 11083, 11137, 11176, 16204 -- dust
+	local LMAGIC, GMAGIC, LASTRAL, GASTRAL = 10938, 10939, 10998, 11082               -- essences
+	local LMYSTIC, GMYSTIC, LNETHER, GNETHER, LETERNAL, GETERNAL = 11134, 11135, 11174, 11175, 16202, 16203
+	local SGLIM, LGLIM, SGLOW, LGLOW = 10978, 11084, 11138, 11139                     -- shards
+	local SRAD, LRAD, SBRIL, LBRIL, NEXUS = 11177, 11178, 14343, 14344, 20725
+
+	-- DISENCHANT TABLES: easy to fix here.
+	-- DE[quality] is a list of item-level tiers. Each tier is
+	--   { highest item level of the tier, a = armor results, w = weapon results (nil: same as a) }
+	-- and each result is { material item ID, chance, min quantity, max quantity }.
+	-- The expected quantity is the mean of min and max. Items above the last tier use it.
+	local DE = {
+		-- Uncommon (green). Source: the Classic "Disenchanting tables" page on warcraft.wiki.gg
+		-- (Wowpedia), checked 2026-12-15. Armor gives mostly dust, weapons mostly essence.
+		[2] = { min = 5, -- nothing below item level 5 can be disenchanted
+			{ 15, a = { {STRANGE,.80,1,2}, {LMAGIC,.20,1,2} },
+			      w = { {STRANGE,.20,1,2}, {LMAGIC,.80,1,2} } },
+			{ 20, a = { {STRANGE,.75,2,3}, {GMAGIC,.20,1,2}, {SGLIM,.05,1,1} },
+			      w = { {STRANGE,.20,2,3}, {GMAGIC,.75,1,2}, {SGLIM,.05,1,1} } },
+			{ 25, a = { {STRANGE,.75,4,6}, {LASTRAL,.15,1,2}, {SGLIM,.10,1,1} },
+			      w = { {STRANGE,.15,4,6}, {LASTRAL,.75,1,2}, {SGLIM,.10,1,1} } },
+			{ 30, a = { {SOUL,.75,1,2}, {GASTRAL,.20,1,2}, {LGLIM,.05,1,1} },
+			      w = { {SOUL,.20,1,2}, {GASTRAL,.75,1,2}, {LGLIM,.05,1,1} } },
+			{ 35, a = { {SOUL,.75,2,5}, {LMYSTIC,.20,1,2}, {SGLOW,.05,1,1} },
+			      w = { {SOUL,.20,2,5}, {LMYSTIC,.75,1,2}, {SGLOW,.05,1,1} } },
+			{ 40, a = { {VISION,.75,1,2}, {GMYSTIC,.20,1,2}, {LGLOW,.05,1,1} },
+			      w = { {VISION,.20,1,2}, {GMYSTIC,.75,1,2}, {LGLOW,.05,1,1} } },
+			{ 45, a = { {VISION,.75,2,5}, {LNETHER,.20,1,2}, {SRAD,.05,1,1} },
+			      w = { {VISION,.20,2,5}, {LNETHER,.75,1,2}, {SRAD,.05,1,1} } },
+			{ 50, a = { {DREAM,.75,1,2}, {GNETHER,.20,1,2}, {LRAD,.05,1,1} },
+			      w = { {DREAM,.20,1,2}, {GNETHER,.75,1,2}, {LRAD,.05,1,1} } },
+			{ 55, a = { {DREAM,.75,2,5}, {LETERNAL,.20,1,2}, {SBRIL,.05,1,1} },
+			      w = { {DREAM,.22,2,5}, {LETERNAL,.75,1,2}, {SBRIL,.03,1,1} } },
+			{ 60, a = { {ILLUSION,.75,1,2}, {GETERNAL,.20,1,2}, {LBRIL,.05,1,1} },
+			      w = { {ILLUSION,.22,1,2}, {GETERNAL,.75,1,2}, {LBRIL,.03,1,1} } },
+			{ 65, a = { {ILLUSION,.75,2,5}, {GETERNAL,.20,2,3}, {LBRIL,.05,1,1} },
+			      w = { {ILLUSION,.22,2,5}, {GETERNAL,.75,2,3}, {LBRIL,.03,1,1} } },
+		},
+		-- Rare (blue): one shard. Item levels 41 and up checked on Wowhead Forever's
+		-- "disenchanted from" lists (2026-12-11, see scripts/disenchant_cross.py); 25 and
+		-- below to 40 from the standard Classic table (warcraft.wiki.gg). Wowhead Forever shows
+		-- about 1.3% Nexus Crystal at 56+ (the Classic page says 0.5%); taken here as one
+		-- result or the other.
+		[3] = { min = 1,
+			{ 25, a = { {SGLIM,1,1,1} } },
+			{ 30, a = { {LGLIM,1,1,1} } },
+			{ 35, a = { {SGLOW,1,1,1} } },
+			{ 40, a = { {LGLOW,1,1,1} } },
+			{ 45, a = { {SRAD,1,1,1} } },
+			{ 50, a = { {LRAD,1,1,1} } },
+			{ 55, a = { {SBRIL,1,1,1} } },
+			{ 65, a = { {LBRIL,.987,1,1}, {NEXUS,.013,1,1} } },
+		},
+		-- Epic (purple). Source: the Classic table on warcraft.wiki.gg. Epics below item
+		-- level 41 are rare in Classic; they are given the 41-45 result.
+		[4] = { min = 1,
+			{ 45, a = { {SRAD,1,2,4} } },
+			{ 50, a = { {LRAD,1,2,4} } },
+			{ 55, a = { {SBRIL,1,2,4} } },
+			{ 60, a = { {NEXUS,1,1,1} } },
+			{ 65, a = { {NEXUS,1,1,2} } },
+		},
+	}
+	local TIE = 0.95 -- values within 5% of the best count as a tie: Vendor, then AH, then DE
+
+	-- expected disenchant value in copper, and true if a material has no AH price
+	-- (the value is then a lower bound). nil if not disenchantable or no material is priced.
+	function FarmLog.DisenchantValue(quality, ilvl, isWeapon)
+		local tiers = DE[quality]
+		if not (tiers and ilvl and ilvl >= tiers.min) then return end
+		local tier = tiers[#tiers]
+		for i=1,#tiers do
+			if ilvl <= tiers[i][1] then tier = tiers[i]; break end
+		end
+		local prices = KiwiFarmPrices or {}
+		local value, priced, partial = 0, false, false
+		for _, r in ipairs( isWeapon and tier.w or tier.a ) do
+			local p = prices[r[1]]
+			if p then
+				value, priced = value + r[2] * (r[3]+r[4]) / 2 * p, true
+			else
+				partial = true
+			end
+		end
+		if priced then return floor(value+0.5), partial end
+	end
+
+	-- { de, partial, vendor, ah, verdict } for an item link, or nil (not disenchantable,
+	-- not cached yet, or no data). bound: the item is known to be soulbound (no AH price).
+	local function Evaluate(link, bound)
+		if type(link)~='string' or issecretvalue(link) then return end
+		local _, _, quality, ilvl, _, _, _, _, _, _, vendor, classID, _, bindType = GetItemInfo(link)
+		if not quality then return end -- not in the item cache yet
+		if classID==nil and GetItemInfoInstant then classID = select(6, GetItemInfoInstant(link)) end
+		if not (quality>=2 and quality<=4 and (classID==2 or classID==4)) then return end -- 2 weapon, 4 armor
+		local de, partial = FarmLog.DisenchantValue(quality, ilvl, classID==2)
+		if not de then return end
+		local ah
+		if not bound and bindType~=1 and bindType~=4 then -- 1: bind on pickup, 4: quest item
+			local itemID = tonumber(strmatch(link, "item:(%d+)"))
+			ah = itemID and KiwiFarmPrices and KiwiFarmPrices[itemID] or nil
+		end
+		vendor = vendor or 0
+		local best = max(de, vendor, ah or 0)
+		local verdict
+		if vendor >= best*TIE then
+			verdict = 'Vendor'
+		elseif ah and ah >= best*TIE then
+			verdict = 'Sell on AH'
+		else
+			verdict = 'Disenchant'
+		end
+		return { de = de, partial = partial, vendor = vendor, ah = ah, verdict = verdict }
+	end
+	FarmLog.DisenchantEvaluate = Evaluate
+
+	local function Gold(c)
+		return c>=100 and format("%.2fg", c/10000) or format("%dc", c)
+	end
+
+	-- "DE ~1.80g | Vendor 0.52g | AH 2.10g -> Sell on AH" ("||" is a literal "|" in WoW text)
+	function FarmLog.DisenchantLine(link)
+		local r = Evaluate(link)
+		if not r then return end
+		return format("|cFF7FFF72DE|r %s%s || Vendor %s%s -> |cFFffff00%s|r",
+			r.partial and ">=" or "~", Gold(r.de), Gold(r.vendor),
+			r.ah and " || AH "..Gold(r.ah) or "", r.verdict)
+	end
+
+	local function OnTooltip(tooltip)
+		if tooltip~=GameTooltip and tooltip~=ItemRefTooltip then return end
+		local ok, line = pcall(function()
+			local _, link = tooltip:GetItem()
+			return FarmLog.DisenchantLine(link)
+		end)
+		if ok and line then
+			tooltip:AddLine(line, 0.9, 0.9, 0.9)
+			tooltip:Show()
+		end
+	end
+	function FarmLog.TooltipInit()
+		if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType and Enum.TooltipDataType.Item then
+			TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, OnTooltip)
+		else
+			if GameTooltip and GameTooltip.HookScript then GameTooltip:HookScript("OnTooltipSetItem", OnTooltip) end
+			if ItemRefTooltip and ItemRefTooltip.HookScript then ItemRefTooltip:HookScript("OnTooltipSetItem", OnTooltip) end
+		end
+	end
+
+	-- /kfarm de: bag items where disenchanting beats both vendor and AH, with the gain
+	function FarmLog.DisenchantList()
+		local NumSlots = C_Container and C_Container.GetContainerNumSlots or GetContainerNumSlots
+		local SlotLink = C_Container and C_Container.GetContainerItemLink or GetContainerItemLink
+		local SlotInfo = C_Container and C_Container.GetContainerItemInfo or GetContainerItemInfo
+		local n, total = 0, 0
+		print("|cFF7FFF72KiwiFarm|r bag items worth disenchanting (Horde AH prices from Prices.lua):")
+		if NumSlots and SlotLink then
+			for bag=0,(NUM_BAG_SLOTS or 4) do
+				for slot=1,(NumSlots(bag) or 0) do
+					local link = SlotLink(bag, slot)
+					local info = link and SlotInfo and SlotInfo(bag, slot)
+					local bound = type(info)=='table' and info.isBound or nil
+					local ok, r = pcall(Evaluate, link, bound)
+					if ok and r and r.verdict=='Disenchant' then
+						local gain = r.de - max(r.vendor, r.ah or 0)
+						n, total = n + 1, total + gain
+						print( format("  %s  DE %s%s, %s more than %s", link, r.partial and ">=" or "~", Gold(r.de),
+							Gold(gain), (r.ah and r.ah>r.vendor) and "AH" or "vendor") )
+					end
+				end
+			end
+		end
+		print( n>0 and format("  %d items, %s more in all.", n, Gold(total))
+			or "  none. (Items the client hasn't cached yet are skipped: hover them and try again.)" )
+	end
+end
+
 -- adjust the money stats of a looted item whose price was changed by the user.
 local function AdjustLootedItemMoneyStats(itemLink)
 	local data = session.lootedItems[itemLink]
@@ -2217,6 +2405,7 @@ addon:SetScript("OnEvent", function(frame, event, name)
 	addon:RegisterEvent("LOOT_OPENED")
 	hooksecurefunc("Logout", FarmLog.LogoutWarn)
 	hooksecurefunc("Quit", FarmLog.LogoutWarn)
+	FarmLog.TooltipInit() -- "disenchant or sell?" tooltip line
 	if C_Timer and C_Timer.NewTicker then
 		C_Timer.NewTicker(30, function()
 			local idle = FarmLog.IdleCheck()
@@ -2298,6 +2487,8 @@ SlashCmdList.KIWIFARM = function(args)
 			or "|cFF7FFF72KiwiFarm|r no Prices.lua loaded: run scripts/kiwifarm_prices.py and copy the file into the addon folder." )
 	elseif arg1 == 'log' then
 		FarmLog.Print(arg2)
+	elseif arg1 == 'de' then
+		FarmLog.DisenchantList()
 	elseif arg1 == 'note' then
 		FarmLog.Note( strmatch(args, "^%s*%S+%s+(.-)%s*$") )
 	elseif arg1 == 'wipestats' then
@@ -2325,6 +2516,7 @@ SlashCmdList.KIWIFARM = function(args)
 		print("  /kfarm export [n|open] -- copyable text of the last n sessions (or the open one)")
 		print("  /kfarm idle <min>  -- auto-finish after this many idle minutes (0 = off, default 20)")
 		print("  /kfarm prices      -- show the age of the AH price file")
+		print("  /kfarm de          -- bag items worth more disenchanted than vendored or sold")
 	end
 end
 

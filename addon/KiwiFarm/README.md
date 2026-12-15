@@ -4,7 +4,7 @@ A copy of KiwiFarm 2.26 by MiCHaeL (CurseForge project 350500, GPLv3), with a **
 added so that test runs can be priced against the Horde AH with `scripts/kiwifarm_report.py`.
 Everything the original addon does still works the same way.
 
-## What was added (version 2.26-ah4)
+## What was added (version 2.26-ah5)
 
 ### The farm log
 One record per session in the SavedVariables (`history`, the last 300 sessions), with one entry
@@ -53,6 +53,37 @@ stays in the same run.
 - Two small fixes: the daily-reset list was capped on the wrong list, and `/kfarm resetpos`
   didn't reset the vertical position.
 
+
+### Disenchant or sell? (new in 2.26-ah5)
+Green, blue and epic **armor and weapons** get one extra tooltip line (bags, links in chat,
+loot, anywhere the game shows an item tooltip):
+
+    DE ~1.80g | Vendor 0.52g | AH 2.10g -> Sell on AH
+
+- **DE** is the expected disenchant value: for each possible result, chance x average quantity
+  x the material's Horde AH price. The disenchant tables (dust, essence and shard by quality and
+  item level, armor and weapons apart for greens) are one commented table near the top of the
+  "Disenchant or sell?" block in `KiwiFarm.lua`, with their sources, so they're easy to fix.
+- **Vendor** is the game's sell price. **AH** is the item's own Horde AH price; it only shows
+  for items that get listed (BoE). Bind-on-pickup and quest items never show an AH price.
+- **The verdict** is whichever of the three pays most. Values within 5% of the best count as a
+  tie, and a tie goes to the least effort: Vendor, then AH, then Disenchant.
+- **`DE >=`** instead of `DE ~` means a possible material has no price in `Prices.lua`: the value
+  counts only the priced ones, so it's a lower bound (and the verdict may undersell DE).
+- All AH prices (materials and items) come from `Prices.lua`, the same file as the "Horde AH"
+  price source (median lowest price over 7 days, after the 5% cut). Refresh it to keep the
+  verdicts right.
+- Items with no data (not disenchantable, not cached by the client yet, or no material priced)
+  get no line. The line doesn't check your Enchanting skill: make sure it's high enough
+  for the item level.
+- **`/kfarm de`** lists the items in your bags where disenchanting beats both vendor and AH, and
+  how much more it pays.
+
+Limits: the tooltip can't tell a soulbound BoE item (equipped once) from an unbound one, so it
+may show an AH price for it; `/kfarm de` does check the bag slot's bound flag. Items that are never
+listed have no AH price, which is how most bound items drop out. Forever-only items are assumed to
+follow the Classic tables.
+
 ## Install
 1. Download **`dist/KiwiFarm.zip`** from the repo (on GitHub: open the file, then "Download raw file").
 2. Close WoW, or be at the character screen.
@@ -60,7 +91,7 @@ stays in the same run.
    `KiwiFarm/`, with everything the addon needs (libraries and translations included), so it
    works as a fresh install. If KiwiFarm is already installed, let it overwrite the files.
 4. **Turn off automatic updates for KiwiFarm** in the CurseForge or Wago app, or an update will
-   overwrite the changes. The version on the AddOns screen should read `2.26-ah4`.
+   overwrite the changes. The version on the AddOns screen should read `2.26-ah5`.
 
 **Updating:** download the zip again and unzip it over the folder. Your data lives in
 `WTF/.../SavedVariables/KiwiFarm.lua`, not in the addon folder, so it is kept.
