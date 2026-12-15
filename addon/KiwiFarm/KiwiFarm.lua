@@ -7,6 +7,7 @@
 -- runs without its optional libraries;
 -- 2026-12-15: a "disenchant or sell?" tooltip line and /kfarm de;
 -- 2026-12-16: sturdier tooltip hooks, the line under "Sell Price", /kfarm de check;
+-- 2026-12-17: the DE row (one double line) prefers the latest Auctionator scan (/kfarm de source, maxage, tag);
 -- and fixes two small bugs. Released under the GNU GPL v3, like the original (see LICENSE).
 -- ============================================================================
 
@@ -1468,7 +1469,7 @@ do
 end
 
 -- ============================================================================
--- Disenchant or sell? (added in 2.26-ah5; hooks, placement and /kfarm de check in 2.26-ah6)
+-- Disenchant or sell? (added in 2.26-ah5; hooks, placement and /kfarm de check in 2.26-ah6; Auctionator prices in 2.26-ah8)
 -- A tooltip line on green, blue and epic armor and weapons: expected disenchant value,
 -- vendor price, the item's own Horde AH price, and which of the three pays most. Every
 -- AH price (the materials' and the item's) comes from Prices.lua (KiwiFarmPrices).
@@ -1476,75 +1477,164 @@ end
 -- to keep the main chunk's locals down.
 -- ============================================================================
 do
-	-- Enchanting materials by item ID (the same 24 IDs IsEnchantingMat knows).
-	local STRANGE, SOUL, VISION, DREAM, ILLUSION = 10940, 11083, 11137, 11176, 16204 -- dust
-	local LMAGIC, GMAGIC, LASTRAL, GASTRAL = 10938, 10939, 10998, 11082               -- essences
-	local LMYSTIC, GMYSTIC, LNETHER, GNETHER, LETERNAL, GETERNAL = 11134, 11135, 11174, 11175, 16202, 16203
-	local SGLIM, LGLIM, SGLOW, LGLOW = 10978, 11084, 11138, 11139                     -- shards
-	local SRAD, LRAD, SBRIL, LBRIL, NEXUS = 11177, 11178, 14343, 14344, 20725
+	-- DE (the disenchant tables) and MAT_NAMES (material names for when the client hasn't cached
+	-- them yet) are built in a function, so the 24 material IDs below don't count toward the
+	-- main chunk's 200-locals limit.
+	local DE, MAT_NAMES = (function()
+		-- Enchanting materials by item ID (the same 24 IDs IsEnchantingMat knows).
+		local STRANGE, SOUL, VISION, DREAM, ILLUSION = 10940, 11083, 11137, 11176, 16204 -- dust
+		local LMAGIC, GMAGIC, LASTRAL, GASTRAL = 10938, 10939, 10998, 11082               -- essences
+		local LMYSTIC, GMYSTIC, LNETHER, GNETHER, LETERNAL, GETERNAL = 11134, 11135, 11174, 11175, 16202, 16203
+		local SGLIM, LGLIM, SGLOW, LGLOW = 10978, 11084, 11138, 11139                     -- shards
+		local SRAD, LRAD, SBRIL, LBRIL, NEXUS = 11177, 11178, 14343, 14344, 20725
 
-	-- DISENCHANT TABLES: easy to fix here.
-	-- DE[quality] is a list of item-level tiers. Each tier is
-	--   { highest item level of the tier, a = armor results, w = weapon results (nil: same as a) }
-	-- and each result is { material item ID, chance, min quantity, max quantity }.
-	-- The expected quantity is the mean of min and max. Items above the last tier use it.
-	local DE = {
-		-- Uncommon (green). Source: the Classic "Disenchanting tables" page on warcraft.wiki.gg
-		-- (Wowpedia), checked 2026-12-15. Armor gives mostly dust, weapons mostly essence.
-		[2] = { min = 5, -- nothing below item level 5 can be disenchanted
-			{ 15, a = { {STRANGE,.80,1,2}, {LMAGIC,.20,1,2} },
-			      w = { {STRANGE,.20,1,2}, {LMAGIC,.80,1,2} } },
-			{ 20, a = { {STRANGE,.75,2,3}, {GMAGIC,.20,1,2}, {SGLIM,.05,1,1} },
-			      w = { {STRANGE,.20,2,3}, {GMAGIC,.75,1,2}, {SGLIM,.05,1,1} } },
-			{ 25, a = { {STRANGE,.75,4,6}, {LASTRAL,.15,1,2}, {SGLIM,.10,1,1} },
-			      w = { {STRANGE,.15,4,6}, {LASTRAL,.75,1,2}, {SGLIM,.10,1,1} } },
-			{ 30, a = { {SOUL,.75,1,2}, {GASTRAL,.20,1,2}, {LGLIM,.05,1,1} },
-			      w = { {SOUL,.20,1,2}, {GASTRAL,.75,1,2}, {LGLIM,.05,1,1} } },
-			{ 35, a = { {SOUL,.75,2,5}, {LMYSTIC,.20,1,2}, {SGLOW,.05,1,1} },
-			      w = { {SOUL,.20,2,5}, {LMYSTIC,.75,1,2}, {SGLOW,.05,1,1} } },
-			{ 40, a = { {VISION,.75,1,2}, {GMYSTIC,.20,1,2}, {LGLOW,.05,1,1} },
-			      w = { {VISION,.20,1,2}, {GMYSTIC,.75,1,2}, {LGLOW,.05,1,1} } },
-			{ 45, a = { {VISION,.75,2,5}, {LNETHER,.20,1,2}, {SRAD,.05,1,1} },
-			      w = { {VISION,.20,2,5}, {LNETHER,.75,1,2}, {SRAD,.05,1,1} } },
-			{ 50, a = { {DREAM,.75,1,2}, {GNETHER,.20,1,2}, {LRAD,.05,1,1} },
-			      w = { {DREAM,.20,1,2}, {GNETHER,.75,1,2}, {LRAD,.05,1,1} } },
-			{ 55, a = { {DREAM,.75,2,5}, {LETERNAL,.20,1,2}, {SBRIL,.05,1,1} },
-			      w = { {DREAM,.22,2,5}, {LETERNAL,.75,1,2}, {SBRIL,.03,1,1} } },
-			{ 60, a = { {ILLUSION,.75,1,2}, {GETERNAL,.20,1,2}, {LBRIL,.05,1,1} },
-			      w = { {ILLUSION,.22,1,2}, {GETERNAL,.75,1,2}, {LBRIL,.03,1,1} } },
-			{ 65, a = { {ILLUSION,.75,2,5}, {GETERNAL,.20,2,3}, {LBRIL,.05,1,1} },
-			      w = { {ILLUSION,.22,2,5}, {GETERNAL,.75,2,3}, {LBRIL,.03,1,1} } },
-		},
-		-- Rare (blue): one shard. Item levels 41 and up checked on Wowhead Forever's
-		-- "disenchanted from" lists (2026-12-11, see scripts/disenchant_cross.py); 25 and
-		-- below to 40 from the standard Classic table (warcraft.wiki.gg). Wowhead Forever shows
-		-- about 1.3% Nexus Crystal at 56+ (the Classic page says 0.5%); taken here as one
-		-- result or the other.
-		[3] = { min = 1,
-			{ 25, a = { {SGLIM,1,1,1} } },
-			{ 30, a = { {LGLIM,1,1,1} } },
-			{ 35, a = { {SGLOW,1,1,1} } },
-			{ 40, a = { {LGLOW,1,1,1} } },
-			{ 45, a = { {SRAD,1,1,1} } },
-			{ 50, a = { {LRAD,1,1,1} } },
-			{ 55, a = { {SBRIL,1,1,1} } },
-			{ 65, a = { {LBRIL,.987,1,1}, {NEXUS,.013,1,1} } },
-		},
-		-- Epic (purple). Source: the Classic table on warcraft.wiki.gg. Epics below item
-		-- level 41 are rare in Classic; they are given the 41-45 result.
-		[4] = { min = 1,
-			{ 45, a = { {SRAD,1,2,4} } },
-			{ 50, a = { {LRAD,1,2,4} } },
-			{ 55, a = { {SBRIL,1,2,4} } },
-			{ 60, a = { {NEXUS,1,1,1} } },
-			{ 65, a = { {NEXUS,1,1,2} } },
-		},
-	}
+		-- DISENCHANT TABLES: easy to fix here.
+		-- DE[quality] is a list of item-level tiers. Each tier is
+		--   { highest item level of the tier, a = armor results, w = weapon results (nil: same as a) }
+		-- and each result is { material item ID, chance, min quantity, max quantity }.
+		-- The expected quantity is the mean of min and max. Items above the last tier use it.
+		return {
+			-- Uncommon (green). Source: the Classic "Disenchanting tables" page on warcraft.wiki.gg
+			-- (Wowpedia), checked 2026-12-15. Armor gives mostly dust, weapons mostly essence.
+			[2] = { min = 5, -- nothing below item level 5 can be disenchanted
+				{ 15, a = { {STRANGE,.80,1,2}, {LMAGIC,.20,1,2} },
+				      w = { {STRANGE,.20,1,2}, {LMAGIC,.80,1,2} } },
+				{ 20, a = { {STRANGE,.75,2,3}, {GMAGIC,.20,1,2}, {SGLIM,.05,1,1} },
+				      w = { {STRANGE,.20,2,3}, {GMAGIC,.75,1,2}, {SGLIM,.05,1,1} } },
+				{ 25, a = { {STRANGE,.75,4,6}, {LASTRAL,.15,1,2}, {SGLIM,.10,1,1} },
+				      w = { {STRANGE,.15,4,6}, {LASTRAL,.75,1,2}, {SGLIM,.10,1,1} } },
+				{ 30, a = { {SOUL,.75,1,2}, {GASTRAL,.20,1,2}, {LGLIM,.05,1,1} },
+				      w = { {SOUL,.20,1,2}, {GASTRAL,.75,1,2}, {LGLIM,.05,1,1} } },
+				{ 35, a = { {SOUL,.75,2,5}, {LMYSTIC,.20,1,2}, {SGLOW,.05,1,1} },
+				      w = { {SOUL,.20,2,5}, {LMYSTIC,.75,1,2}, {SGLOW,.05,1,1} } },
+				{ 40, a = { {VISION,.75,1,2}, {GMYSTIC,.20,1,2}, {LGLOW,.05,1,1} },
+				      w = { {VISION,.20,1,2}, {GMYSTIC,.75,1,2}, {LGLOW,.05,1,1} } },
+				{ 45, a = { {VISION,.75,2,5}, {LNETHER,.20,1,2}, {SRAD,.05,1,1} },
+				      w = { {VISION,.20,2,5}, {LNETHER,.75,1,2}, {SRAD,.05,1,1} } },
+				{ 50, a = { {DREAM,.75,1,2}, {GNETHER,.20,1,2}, {LRAD,.05,1,1} },
+				      w = { {DREAM,.20,1,2}, {GNETHER,.75,1,2}, {LRAD,.05,1,1} } },
+				{ 55, a = { {DREAM,.75,2,5}, {LETERNAL,.20,1,2}, {SBRIL,.05,1,1} },
+				      w = { {DREAM,.22,2,5}, {LETERNAL,.75,1,2}, {SBRIL,.03,1,1} } },
+				{ 60, a = { {ILLUSION,.75,1,2}, {GETERNAL,.20,1,2}, {LBRIL,.05,1,1} },
+				      w = { {ILLUSION,.22,1,2}, {GETERNAL,.75,1,2}, {LBRIL,.03,1,1} } },
+				{ 65, a = { {ILLUSION,.75,2,5}, {GETERNAL,.20,2,3}, {LBRIL,.05,1,1} },
+				      w = { {ILLUSION,.22,2,5}, {GETERNAL,.75,2,3}, {LBRIL,.03,1,1} } },
+			},
+			-- Rare (blue): one shard. Item levels 41 and up checked on Wowhead Forever's
+			-- "disenchanted from" lists (2026-12-11, see scripts/disenchant_cross.py); 25 and
+			-- below to 40 from the standard Classic table (warcraft.wiki.gg). Wowhead Forever shows
+			-- about 1.3% Nexus Crystal at 56+ (the Classic page says 0.5%); taken here as one
+			-- result or the other.
+			[3] = { min = 1,
+				{ 25, a = { {SGLIM,1,1,1} } },
+				{ 30, a = { {LGLIM,1,1,1} } },
+				{ 35, a = { {SGLOW,1,1,1} } },
+				{ 40, a = { {LGLOW,1,1,1} } },
+				{ 45, a = { {SRAD,1,1,1} } },
+				{ 50, a = { {LRAD,1,1,1} } },
+				{ 55, a = { {SBRIL,1,1,1} } },
+				{ 65, a = { {LBRIL,.987,1,1}, {NEXUS,.013,1,1} } },
+			},
+			-- Epic (purple). Source: the Classic table on warcraft.wiki.gg. Epics below item
+			-- level 41 are rare in Classic; they are given the 41-45 result.
+			[4] = { min = 1,
+				{ 45, a = { {SRAD,1,2,4} } },
+				{ 50, a = { {LRAD,1,2,4} } },
+				{ 55, a = { {SBRIL,1,2,4} } },
+				{ 60, a = { {NEXUS,1,1,1} } },
+				{ 65, a = { {NEXUS,1,1,2} } },
+			},
+		}, {
+			[STRANGE] = "Strange Dust", [SOUL] = "Soul Dust", [VISION] = "Vision Dust", [DREAM] = "Dream Dust",
+			[ILLUSION] = "Illusion Dust", [LMAGIC] = "Lesser Magic Essence", [GMAGIC] = "Greater Magic Essence",
+			[LASTRAL] = "Lesser Astral Essence", [GASTRAL] = "Greater Astral Essence",
+			[LMYSTIC] = "Lesser Mystic Essence", [GMYSTIC] = "Greater Mystic Essence",
+			[LNETHER] = "Lesser Nether Essence", [GNETHER] = "Greater Nether Essence",
+			[LETERNAL] = "Lesser Eternal Essence", [GETERNAL] = "Greater Eternal Essence",
+			[SGLIM] = "Small Glimmering Shard", [LGLIM] = "Large Glimmering Shard", [SGLOW] = "Small Glowing Shard",
+			[LGLOW] = "Large Glowing Shard", [SRAD] = "Small Radiant Shard", [LRAD] = "Large Radiant Shard",
+			[SBRIL] = "Small Brilliant Shard", [LBRIL] = "Large Brilliant Shard", [NEXUS] = "Nexus Crystal",
+		}
+	end)()
 	local TIE = 0.95 -- values within 5% of the best count as a tie: Vendor, then AH, then DE
 
-	-- expected disenchant value in copper, and true if a material has no AH price
-	-- (the value is then a lower bound). nil and the reason if not disenchantable or no
-	-- material is priced.
+	-- AH prices for the DE line (2.26-ah8) ---------------------------------------
+	-- Source order: with the source setting on "auctionator" (the default), Auctionator's
+	-- latest scanned min buyout, if Auctionator is loaded, has a price and saw the item at
+	-- most maxage days ago (Auctionator itself gives no age past 21 days); it's before the
+	-- 5% AH cut, so it's taken x 0.95 to match Prices.lua, which is already net of the cut.
+	-- Otherwise Prices.lua. Settings: config.deSource ('auctionator'|'file'), config.deMaxAge.
+	local ATR_CUT, DEFAULT_MAXAGE, MAXAGE_CAP = 0.95, 7, 21
+	function FarmLog.DESource()
+		return config.deSource=='file' and 'file' or 'auctionator'
+	end
+	function FarmLog.DEMaxAge()
+		local m = config.deMaxAge
+		if m==nil then m = DEFAULT_MAXAGE end
+		return m
+	end
+	-- Auctionator's v1 API table, or nil if Auctionator isn't loaded (checked on every call:
+	-- it may load after KiwiFarm)
+	local function AtrAPI()
+		local A = _G.Auctionator
+		local v1 = type(A)=='table' and type(A.API)=='table' and A.API.v1
+		if type(v1)=='table' and v1.GetAuctionPriceByItemID and v1.GetAuctionAgeByItemID then return v1 end
+	end
+	FarmLog.DEAuctionator = AtrAPI
+	-- copper (net of the 5% cut), source ('Atr' or 'file') and age in days (Atr only), or nil
+	-- link (optional): look the price up by item link, which finds gear Auctionator stores per item level
+	function FarmLog.DEPrice(itemID, link)
+		if type(itemID)~='number' then return end
+		if FarmLog.DESource()=='auctionator' then
+			local v1 = AtrAPI()
+			if v1 then -- pcall: Auctionator raises errors (ComposeError) on bad input
+				local ok1, price, ok2, age
+				if type(link)=='string' and v1.GetAuctionPriceByItemLink and v1.GetAuctionAgeByItemLink then
+					ok1, price = pcall(v1.GetAuctionPriceByItemLink, 'KiwiFarm', link)
+					ok2, age = pcall(v1.GetAuctionAgeByItemLink, 'KiwiFarm', link)
+				else
+					ok1, price = pcall(v1.GetAuctionPriceByItemID, 'KiwiFarm', itemID)
+					ok2, age = pcall(v1.GetAuctionAgeByItemID, 'KiwiFarm', itemID)
+				end
+				if ok1 and ok2 and type(price)=='number' and price>0 and type(age)=='number' and age<=FarmLog.DEMaxAge() then
+					return floor(price*ATR_CUT+0.5), 'Atr', age
+				end
+			end
+		end
+		local p = KiwiFarmPrices and KiwiFarmPrices[itemID]
+		if p then return p, 'file' end
+	end
+	-- /kfarm de source auctionator|file, /kfarm de maxage <days>: set (if given) and print
+	function FarmLog.DESettings(key, value)
+		value = strlower(strtrim(value or ''))
+		if key=='source' then
+			if value=='auctionator' or value=='file' then
+				config.deSource = value
+			elseif value~='' then
+				print("|cFF7FFF72KiwiFarm|r usage: /kfarm de source auctionator||file")
+			end
+		elseif key=='maxage' then
+			local d = tonumber(value)
+			if d then
+				config.deMaxAge = math.min(MAXAGE_CAP, math.max(0, d))
+			elseif value~='' then
+				print("|cFF7FFF72KiwiFarm|r usage: /kfarm de maxage <days>")
+			end
+		elseif key=='tag' then
+			if value=='on' or value=='off' then
+				config.deTag = (value=='on') or nil
+			elseif value~='' then
+				print("|cFF7FFF72KiwiFarm|r usage: /kfarm de tag on||off")
+			end
+		end
+		print( format("|cFF7FFF72KiwiFarm|r DE prices: source %s (Auctionator %s), max age %s days (Auctionator keeps ages up to %d), source tag on the row %s.",
+			FarmLog.DESource(), AtrAPI() and "detected" or "not detected", tostring(FarmLog.DEMaxAge()), MAXAGE_CAP,
+			config.deTag and "on" or "off") )
+	end
+
+	-- expected disenchant value in copper, true if a material has no AH price (the value
+	-- is then a lower bound), and the materials { {id, chance, qty, price, source, age} }.
+	-- nil and the reason if not disenchantable or no material is priced.
 	function FarmLog.DisenchantValue(quality, ilvl, isWeapon)
 		local tiers = DE[quality]
 		if not (tiers and ilvl and ilvl >= tiers.min) then
@@ -1554,18 +1644,32 @@ do
 		for i=1,#tiers do
 			if ilvl <= tiers[i][1] then tier = tiers[i]; break end
 		end
-		local prices = KiwiFarmPrices or {}
-		local value, priced, partial = 0, false, false
+		local value, priced, partial, mats = 0, false, false, {}
 		for _, r in ipairs( isWeapon and tier.w or tier.a ) do
-			local p = prices[r[1]]
+			local qty = (r[3]+r[4]) / 2
+			local p, src, age = FarmLog.DEPrice(r[1])
+			mats[#mats+1] = { id = r[1], chance = r[2], min = r[3], max = r[4], qty = qty, price = p, source = src, age = age }
 			if p then
-				value, priced = value + r[2] * (r[3]+r[4]) / 2 * p, true
+				value, priced = value + r[2] * qty * p, true
 			else
 				partial = true
 			end
 		end
-		if priced then return floor(value+0.5), partial end
-		return nil, KiwiFarmPrices and "no priced material in Prices.lua" or "no priced material: Prices.lua is not loaded"
+		if priced then return floor(value+0.5), partial, mats end
+		return nil, (KiwiFarmPrices or AtrAPI()) and "no priced material (Auctionator or Prices.lua)" or "no priced material: no Auctionator and no Prices.lua"
+	end
+
+	-- source tag for the line: 'Atr' (with the oldest age if > 0 days), 'file' or 'mix'
+	local function SourceTag(r)
+		local atr, file, age = 0, 0, 0
+		local function add(src, a)
+			if src=='Atr' then atr, age = atr + 1, max(age, a or 0) elseif src=='file' then file = file + 1 end
+		end
+		for _, m in ipairs(r.mats) do add(m.source, m.age) end
+		if r.ah then add(r.ahSource, r.ahAge) end
+		if atr>0 and file>0 then return 'mix' end
+		if atr>0 then return age>=1 and format("Atr %dd", floor(age)) or 'Atr' end
+		return 'file'
 	end
 
 	-- { de, partial, vendor, ah, verdict } for an item link, or nil and the reason (not
@@ -1582,12 +1686,11 @@ do
 		if not (quality>=2 and quality<=4) then
 			return nil, format("wrong quality: %s is not green, blue or epic (2-4)", tostring(quality))
 		end
-		local de, partial = FarmLog.DisenchantValue(quality, ilvl, classID==2)
+		local de, partial, mats = FarmLog.DisenchantValue(quality, ilvl, classID==2)
 		if not de then return nil, partial end -- partial holds the reason here
-		local ah
+		local ah, ahSource, ahAge
 		if not bound and bindType~=1 and bindType~=4 then -- 1: bind on pickup, 4: quest item
-			local itemID = tonumber(strmatch(link, "item:(%d+)"))
-			ah = itemID and KiwiFarmPrices and KiwiFarmPrices[itemID] or nil
+			ah, ahSource, ahAge = FarmLog.DEPrice( tonumber(strmatch(link, "item:(%d+)")), link )
 		end
 		vendor = vendor or 0
 		local best = max(de, vendor, ah or 0)
@@ -1599,7 +1702,10 @@ do
 		else
 			verdict = 'Disenchant'
 		end
-		return { de = de, partial = partial, vendor = vendor, ah = ah, verdict = verdict }
+		local r = { de = de, partial = partial, vendor = vendor, ah = ah, verdict = verdict,
+			mats = mats, ahSource = ahSource, ahAge = ahAge }
+		r.tag = SourceTag(r)
+		return r
 	end
 	FarmLog.DisenchantEvaluate = Evaluate
 
@@ -1607,21 +1713,51 @@ do
 		return c>=100 and format("%.2fg", c/10000) or format("%dc", c)
 	end
 
-	-- "DE ~1.80g | Vendor 0.52g | AH 2.10g -> Sell on AH" ("||" is a literal "|" in WoW text)
-	local LINE_MARK = "|cFF7FFF72DE|r " -- every DE line starts with this; used to find it again
-	function FarmLog.DisenchantLine(link)
+	-- the tier's single most likely result, with its quantity: "1-2 Illusion Dust", "Nexus Crystal"
+	local function LikelyResult(mats)
+		local best
+		for _, m in ipairs(mats) do
+			if not best or m.chance > best.chance then best = m end
+		end
+		if not best then return "?" end
+		local name = GetItemInfo(best.id)
+		if type(name)~='string' or issecretvalue(name) then name = MAT_NAMES[best.id] or tostring(best.id) end
+		if best.min==best.max then
+			return best.min==1 and name or format("%d %s", best.min, name)
+		end
+		return format("%d-%d %s", best.min, best.max, name)
+	end
+	-- money with coin icons, like the game's and Auctionator's tooltip lines; plain text fallback
+	local function Coins(c)
+		local fn = GetMoneyString or GetCoinTextureString
+		if fn then
+			local ok, s = pcall(fn, c)
+			if ok and type(s)=='string' and s~='' then return s end
+		end
+		return Gold(c)
+	end
+
+	-- The tooltip row (2.26-ah8), one AddDoubleLine styled like Auctionator's rows:
+	--   left  "Disenchant (Large Brilliant Shard)": green when disenchanting is the best option
+	--         by the verdict rule, grey when vendor or AH pays more; "[Atr]" etc. with /kfarm de tag on
+	--   right the expected disenchant value with coin icons, ">= " first when it's a lower bound
+	-- The left text always starts with one of the two ROW_MARKS: that's how the row is found
+	-- again (dedupe).
+	local COLOR_DE, COLOR_NOT_DE = "|cFF1EFF00", "|cFF9D9D9D"
+	local ROW_MARKS = { COLOR_DE .. "Disenchant (", COLOR_NOT_DE .. "Disenchant (" }
+	function FarmLog.DisenchantRow(link)
 		local r = Evaluate(link)
 		if not r then return end
-		return format("%s%s%s || Vendor %s%s -> |cFFffff00%s|r", LINE_MARK,
-			r.partial and ">=" or "~", Gold(r.de), Gold(r.vendor),
-			r.ah and " || AH "..Gold(r.ah) or "", r.verdict)
+		local left = format("%sDisenchant (%s)|r%s", r.verdict=='Disenchant' and COLOR_DE or COLOR_NOT_DE,
+			LikelyResult(r.mats), config.deTag and format(" |cFF999999[%s]|r", r.tag) or "")
+		return left, (r.partial and ">= " or "") .. Coins(r.de)
 	end
 
 	-- Tooltip hooks -------------------------------------------------------------
 	-- Two paths are registered, because a client may have either or both and may not run
 	-- one of them for bag items: the TooltipDataProcessor item post-call, and the
 	-- OnTooltipSetItem script of each tooltip below. Dedupe: before adding, the tooltip's
-	-- lines are scanned for our line (LINE_MARK), so a second path, a repeated call, or a
+	-- lines are scanned for our row (ROW_MARKS), so a second path, a repeated call, or a
 	-- bag tooltip refreshing itself (it rebuilds every few frames) never adds it twice.
 	-- Placement under "Sell Price": that line is a money frame added by SetTooltipMoney.
 	-- If the item has a sell price and the tooltip shows no money frame yet, the line waits
@@ -1653,7 +1789,8 @@ do
 		for i=1,(tooltip:NumLines() or 0) do
 			local fs = _G[name.."TextLeft"..i]
 			local text = fs and fs:GetText()
-			if type(text)=='string' and not issecretvalue(text) and strfind(text, LINE_MARK, 1, true)==1 then
+			if type(text)=='string' and not issecretvalue(text)
+				and (strfind(text, ROW_MARKS[1], 1, true)==1 or strfind(text, ROW_MARKS[2], 1, true)==1) then
 				return true
 			end
 		end
@@ -1683,9 +1820,9 @@ do
 	local function AddDE(tooltip, link)
 		pending[tooltip] = nil
 		if HasLine(tooltip) then return end
-		local line = FarmLog.DisenchantLine(link)
-		if line then
-			tooltip:AddLine(line, 0.9, 0.9, 0.9)
+		local left, right = FarmLog.DisenchantRow(link)
+		if left then
+			tooltip:AddDoubleLine(left, right, 1, 1, 1, 1, 1, 1)
 			tooltip:Show()
 			lastShown[tooltip] = link
 		end
@@ -1766,6 +1903,8 @@ do
 		print( P .. "DE tooltip hooks: " .. (#hookInfo>0 and table.concat(hookInfo, "; ") or "none registered") )
 		if not (C_Timer and C_Timer.After) then print( P .. "no C_Timer.After: no next-frame fallback for the Sell Price wait." ) end
 		if lastError then print( P .. "last tooltip error: " .. lastError ) end
+		print( format("%sDE prices: source %s, max age %s days, Auctionator %s.", P, FarmLog.DESource(),
+			tostring(FarmLog.DEMaxAge()), AtrAPI() and "detected" or "not detected") )
 		local link, from = args and strmatch(args, "(item:[%-%d:]+)"), "the link given"
 		local tt = GameTooltip
 		if not link and type(tt)=='table' and tt.IsShown and tt:IsShown() and tt.GetItem then
@@ -1786,8 +1925,17 @@ do
 			tostring(bindType), tostring(sellPrice)) )
 		local r, why = Evaluate(link)
 		if r then
-			print( format("%sDE %s%d, vendor %d, AH %s (copper) -> %s. Line: %s", P, r.partial and ">=" or "~", r.de,
-				r.vendor, r.ah and tostring(r.ah) or "none", r.verdict, FarmLog.DisenchantLine(link) or "?") )
+			print( format("%sDE %s%d, vendor %d, AH %s (copper) -> best: %s. Row: %s", P, r.partial and ">=" or "~", r.de,
+				r.vendor, r.ah and tostring(r.ah) or "none", r.verdict, table.concat({FarmLog.DisenchantRow(link)}, " || ")) )
+			local function src(p, s, a)
+				if not p then return "no price" end
+				return format("%d (%s%s)", p, s, (s=='Atr' and a) and format(", %s days old", tostring(a)) or "")
+			end
+			for _, m in ipairs(r.mats) do
+				print( format("%s  %s: %d%% x %.1f, %s", P, tostring(GetItemInfo(m.id) or m.id), floor(m.chance*100+0.5), m.qty,
+					src(m.price, m.source, m.age)) )
+			end
+			print( format("%s  item AH price: %s", P, (bindType==1 or bindType==4) and "none (bound)" or src(r.ah, r.ahSource, r.ahAge)) )
 			if from=="the item under the mouse" then
 				print( P .. "this tooltip " .. (HasLine(tt) and "has" or "does NOT have") .. " the DE line" ..
 					(HasMoney(tt) and ", and shows a money line" or ", and no money line") .. "." )
@@ -1803,7 +1951,7 @@ do
 		local SlotLink = C_Container and C_Container.GetContainerItemLink or GetContainerItemLink
 		local SlotInfo = C_Container and C_Container.GetContainerItemInfo or GetContainerItemInfo
 		local n, total = 0, 0
-		print("|cFF7FFF72KiwiFarm|r bag items worth disenchanting (Horde AH prices from Prices.lua):")
+		print("|cFF7FFF72KiwiFarm|r bag items worth disenchanting (AH prices from Auctionator or Prices.lua, see /kfarm de check):")
 		if NumSlots and SlotLink then
 			for bag=0,(NUM_BAG_SLOTS or 4) do
 				for slot=1,(NumSlots(bag) or 0) do
@@ -2662,6 +2810,8 @@ SlashCmdList.KIWIFARM = function(args)
 	elseif arg1 == 'de' then
 		if arg2 == 'check' then
 			FarmLog.DisenchantCheck(args)
+		elseif arg2 == 'source' or arg2 == 'maxage' or arg2 == 'tag' then
+			FarmLog.DESettings(arg2, arg3)
 		else
 			FarmLog.DisenchantList()
 		end
@@ -2694,6 +2844,9 @@ SlashCmdList.KIWIFARM = function(args)
 		print("  /kfarm prices      -- show the age of the AH price file")
 		print("  /kfarm de          -- bag items worth more disenchanted than vendored or sold")
 		print("  /kfarm de check [link] -- why an item (hovered or linked) gets a DE tooltip line or not")
+		print("  /kfarm de source auctionator||file -- AH prices for the DE row (default auctionator)")
+		print("  /kfarm de maxage <days> -- oldest Auctionator scan to use (default 7)")
+		print("  /kfarm de tag on||off -- show [Atr], [file] or [mix] on the DE row (default off)")
 	end
 end
 

@@ -1,5 +1,12 @@
 # Kiwi Farm
 
+## 2.26-ah8 (2026-12-17, modified copy for the auctionhouse repo)
+
+- The "disenchant or sell?" tooltip line is now one two-column row, like Auctionator's: "Disenchant (most likely result)" on the left, the expected value with coin icons on the right. The left text is green when disenchanting pays most (same rule: ties within 5% go to Vendor, then AH, then DE), grey when vendor or AH pays more. The vendor and AH prices and the verdict word are no longer on the row.  
+- AH prices (materials and the item) prefer Auctionator's latest scan, x 0.95 for the AH cut, when it's at most `maxage` days old; otherwise Prices.lua. New settings: `/kfarm de source auctionator|file`, `/kfarm de maxage <days>`, `/kfarm de tag on|off` (a grey [Atr], [file] or [mix] on the row).  
+- `/kfarm de check` also shows the price settings, whether Auctionator was detected, and every material and the item AH price with its value, source and age.  
+- README: how to turn off Auctionator's duplicate vendor-price line.  
+
 ## 2.26-ah7 (2026-12-16, modified copy for the auctionhouse repo)
 
 - Fixed the DE tooltip line jittering on bag tooltips. Bags refresh their tooltip every second or so; on Forever the Sell Price line was already there but not flagged, so the DE line waited a frame on each refresh and the tooltip jumped by one line. The Sell Price line is now also found by its money frame or its text, so the DE line is added in the same call. On a refresh with no Sell Price line yet, the line is added by the SetTooltipMoney hook in that same call, still under Sell Price; only without that hook is it added at once.  
