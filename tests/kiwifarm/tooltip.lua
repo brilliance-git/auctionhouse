@@ -1,5 +1,6 @@
--- The "disenchant or sell?" tooltip line (2.26-ah6): placed right after the Sell Price
--- (money) line, and added only once, whatever order and number of times the hooks fire.
+-- The "disenchant or sell?" tooltip line (2.26-ah6/ah7): placed right after the Sell Price
+-- (money) line, and added only once, whatever order and number of times the hooks fire; with
+-- the money line first and no shownMoneyFrames flag (Forever, ah7), added with no timer.
 --   lua5.1 tests/kiwifarm/tooltip.lua        (from the repo root)
 local dir = (arg[0]:match("^(.*)[/\\]") or ".") .. "/"
 dofile(dir .. "mock.lua")
@@ -28,6 +29,15 @@ local function NewTooltip(name)
     self:Fire("OnTooltipCleared")
   end
   -- what the client does for an item: name line, OnTooltipSetItem, then the Sell Price line
+  -- moneyFirst: the order seen on Forever (2.26-ah7): the Sell Price line is already there when
+  -- OnTooltipSetItem fires, and the client doesn't set tooltip.shownMoneyFrames
+  function tt:SetItemMoneyFirst(itemName, link)
+    self:Clear(); self:AddLine(itemName)
+    SetTooltipMoney(self, 40307); self.shownMoneyFrames = nil
+    self.itemName, self.link = itemName, link
+    self:Fire("OnTooltipSetItem")
+    self:Show()
+  end
   function tt:SetItem(itemName, link, refreshOnly)
     if not refreshOnly then self:Clear(); self:AddLine(itemName) end
     self.itemName, self.link = itemName, link
@@ -43,6 +53,9 @@ function SetTooltipMoney(tt, money)
   runhooks("SetTooltipMoney", tt, money)
 end
 local GT = NewTooltip("GameTooltip")
+-- C_Timer.After only counts its calls: the money-first case must not need the next-frame fallback
+TIMER_CALLS = 0
+C_Timer.After = function() TIMER_CALLS = TIMER_CALLS + 1 end
 
 dofile(dir .. "../../addon/KiwiFarm/Prices.lua")
 assert(loadfile(dir .. "../../addon/KiwiFarm/KiwiFarm.lua"))("KiwiFarm")
@@ -86,4 +99,22 @@ GT:Clear(); GT:AddLine("Unsellable Bracers"); GT.itemName, GT.link = "Unsellable
 GT:Fire("OnTooltipSetItem")
 n = count(GT)
 assert(n==1, "no sell price: DE line added at once (got "..n..")")
+-- 5. (2.26-ah7) money first, no shownMoneyFrames flag: the line is added in the same call,
+--    under Sell Price, with no next-frame timer
+GT:Fire("OnHide"); GT.shown = false -- a fresh show
+TIMER_CALLS = 0
+GT:SetItemMoneyFirst("Legplates", link)
+n, at = count(GT)
+assert(n==1, "money first: DE line added in the same call (got "..n..")")
+assert(at==moneyAt(GT)+1, "money first: DE line right after Sell Price")
+assert(TIMER_CALLS==0, "money first: no C_Timer.After fallback needed (got "..TIMER_CALLS..")")
+
+-- 6. a refresh: cleared and rebuilt with the same link, OnHide not fired: at once, once, after Sell Price
+GT:SetItemMoneyFirst("Legplates", link)
+n, at = count(GT)
+assert(n==1 and at==moneyAt(GT)+1, "money-first refresh: one DE line after Sell Price")
+assert(TIMER_CALLS==0, "money-first refresh: no timer (got "..TIMER_CALLS..")")
+GT:SetItem("Legplates", link, true) -- and an in-place refresh on top
+assert(count(GT)==1, "money-first refresh: still one line after an in-place refresh")
+print("  money first: " .. table.concat(GT.lines, " / "))
 print("ALL OK tooltip")

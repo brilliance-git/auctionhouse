@@ -1679,6 +1679,7 @@ do
 		return false
 	end
 	local lastShown = {} -- [tooltip] = link that last got a DE line, until the tooltip hides
+	local moneyHooked = false -- true once our SetTooltipMoney post-hook is registered
 	local function AddDE(tooltip, link)
 		pending[tooltip] = nil
 		if HasLine(tooltip) then return end
@@ -1699,9 +1700,12 @@ do
 		local link = TooltipLink(tooltip)
 		if not link or pending[tooltip]==link or HasLine(tooltip) then return end
 		local sell = select(11, GetItemInfo(link))
-		-- Wait for Sell Price only on a first show. A tooltip refreshing the same item (bags do
-		-- this every second or so) gets the line at once, so it never drops out for a frame.
-		if type(sell)=='number' and sell>0 and lastShown[tooltip]~=link and not HasMoney(tooltip) then
+		-- Wait for Sell Price only when no money line shows yet. A refresh of the same item (bags
+		-- do this every second or so) waits too if our SetTooltipMoney post-hook is in: that hook
+		-- adds the line in the same call, right under Sell Price, so it never drops out for a
+		-- frame. Without the hook, a refresh gets the line at once (it can't be placed anyway).
+		local refresh = lastShown[tooltip]==link
+		if type(sell)=='number' and sell>0 and not HasMoney(tooltip) and (moneyHooked or not refresh) then
 			pending[tooltip] = link -- the Sell Price line isn't there yet: wait for it
 			if C_Timer and C_Timer.After then
 				C_Timer.After(0, function() Safe(Deferred, tooltip, link) end)
@@ -1749,6 +1753,7 @@ do
 		if #cleared>0 then hookInfo[#hookInfo+1] = "OnTooltipCleared on " .. table.concat(cleared, ", ") end
 		if SetTooltipMoney and hooksecurefunc then
 			hooksecurefunc("SetTooltipMoney", function(frame) if pending[frame] then Safe(MoneyAdded, frame) end end)
+			moneyHooked = true
 			hookInfo[#hookInfo+1] = "SetTooltipMoney (places the line under Sell Price)"
 		end
 	end
