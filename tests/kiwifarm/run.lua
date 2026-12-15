@@ -160,5 +160,28 @@ assert(#r.pauses==2 and r.pauses[1].start)
 print("ALL OK pauses")
 assert(cfg.priceByQuality[2]["AH:Repo"] and cfg.priceByQuality[0]["AH:Repo"]==nil, "AH prices on by default for white+")
 SlashCmdList.KIWIFARM("prices")
+-- disenchant or sell? (2.26-ah6): /kfarm de check explains the result for a linked item
+do
+  local GII = GetItemInfo
+  function GetItemInfo(l) -- a Forever-only soulbound blue: plate legs, ilvl 63, sells for 4g 3s 7c
+    if tostring(l):match("item:900001") then return "Legplates", l, 3, 63, 58, "", "", 1, "INVTYPE_LEGS", "", 40307, 4, 4, 1 end
+    return GII(l)
+  end
+  local out, write = {}, io.write
+  io.write = function(...) out[#out+1] = table.concat({...}); return write(...) end
+  SlashCmdList.KIWIFARM("de check |cff0070dd|Hitem:900001::::::::58:::::|h[Legplates]|h|r")
+  SlashCmdList.KIWIFARM("de check item:14047")
+  SlashCmdList.KIWIFARM("de check")
+  SlashCmdList.KIWIFARM("de")
+  io.write, GetItemInfo = write, GII
+  local all = table.concat(out, "\n")
+  assert(all:find("DE tooltip hooks: ", 1, true), "hooks listed")
+  assert(all:find("bindType 1, sellPrice 40307", 1, true), "item fields printed")
+  assert(all:find("Vendor 4.03g", 1, true), "DE line for the blue")
+  assert(not all:find(" || AH ", 1, true), "no AH price for a soulbound item")
+  assert(all:find("no DE line: wrong class", 1, true) or all:find("no DE line: wrong quality", 1, true), "reason for Runecloth")
+  assert(all:find("no item: hover an item", 1, true), "no tooltip in the mock")
+  print("ALL OK disenchant")
+end
 print("ALL OK v2")
 local f = io.open(dir .. "KiwiFarm.lua","w"); f:write("\nKiwiFarmDB = "..ser(KiwiFarmDB,"").."\n"); f:close()
