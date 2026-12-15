@@ -1659,6 +1659,26 @@ do
 		end
 		return false
 	end
+	-- true if the tooltip already shows its Sell Price line. shownMoneyFrames alone isn't
+	-- enough: on Forever (2.26-ah6) bag tooltips that refresh themselves had the Sell Price
+	-- line but no flag, so the DE line waited a frame on every refresh and the tooltip jittered.
+	local function HasMoney(tooltip)
+		if tooltip.shownMoneyFrames then return true end
+		local name = tooltip:GetName()
+		if not name then return false end
+		local mf = _G[name.."MoneyFrame1"]
+		if mf and mf.IsShown and mf:IsShown() then return true end
+		local label = type(SELL_PRICE)=='string' and SELL_PRICE or "Sell Price"
+		for i=1,(tooltip:NumLines() or 0) do
+			local fs = _G[name.."TextLeft"..i]
+			local text = fs and fs:GetText()
+			if type(text)=='string' and not issecretvalue(text) and strfind(text, label, 1, true)==1 then
+				return true
+			end
+		end
+		return false
+	end
+	local lastShown = {} -- [tooltip] = link that last got a DE line, until the tooltip hides
 	local function AddDE(tooltip, link)
 		pending[tooltip] = nil
 		if HasLine(tooltip) then return end
@@ -1666,6 +1686,7 @@ do
 		if line then
 			tooltip:AddLine(line, 0.9, 0.9, 0.9)
 			tooltip:Show()
+			lastShown[tooltip] = link
 		end
 	end
 	local function Deferred(tooltip, link) -- C_Timer fallback: no Sell Price line came
@@ -1678,7 +1699,9 @@ do
 		local link = TooltipLink(tooltip)
 		if not link or pending[tooltip]==link or HasLine(tooltip) then return end
 		local sell = select(11, GetItemInfo(link))
-		if type(sell)=='number' and sell>0 and not tooltip.shownMoneyFrames then
+		-- Wait for Sell Price only on a first show. A tooltip refreshing the same item (bags do
+		-- this every second or so) gets the line at once, so it never drops out for a frame.
+		if type(sell)=='number' and sell>0 and lastShown[tooltip]~=link and not HasMoney(tooltip) then
 			pending[tooltip] = link -- the Sell Price line isn't there yet: wait for it
 			if C_Timer and C_Timer.After then
 				C_Timer.After(0, function() Safe(Deferred, tooltip, link) end)
@@ -1697,6 +1720,7 @@ do
 	end
 	local function OnItem(tooltip) Safe(Handle, tooltip) end
 	local function OnCleared(tooltip) pending[tooltip] = nil end
+	local function OnHidden(tooltip) pending[tooltip], lastShown[tooltip] = nil, nil end
 
 	function FarmLog.TooltipInit()
 		if FarmLog.tooltipHooked then return end
@@ -1714,7 +1738,7 @@ do
 					tt:HookScript("OnTooltipCleared", OnCleared)
 					cleared[#cleared+1] = name
 				end
-				tt:HookScript("OnHide", OnCleared)
+				tt:HookScript("OnHide", OnHidden)
 			end
 		end
 		if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType and Enum.TooltipDataType.Item then
@@ -1761,7 +1785,7 @@ do
 				r.vendor, r.ah and tostring(r.ah) or "none", r.verdict, FarmLog.DisenchantLine(link) or "?") )
 			if from=="the item under the mouse" then
 				print( P .. "this tooltip " .. (HasLine(tt) and "has" or "does NOT have") .. " the DE line" ..
-					(tt.shownMoneyFrames and ", and shows a money line" or ", and no money line") .. "." )
+					(HasMoney(tt) and ", and shows a money line" or ", and no money line") .. "." )
 			end
 		else
 			print( P .. "no DE line: " .. tostring(why) )
