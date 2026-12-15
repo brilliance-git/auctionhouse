@@ -162,18 +162,17 @@ assert(cfg.priceByQuality[2]["AH:Repo"] and cfg.priceByQuality[0]["AH:Repo"]==ni
 SlashCmdList.KIWIFARM("prices")
 -- disenchant or sell? (2.26-ah6): /kfarm de check explains the result for a linked item
 do
-  local GII = GetItemInfo
-  function GetItemInfo(l) -- a Forever-only soulbound blue: plate legs, ilvl 63, sells for 4g 3s 7c
-    if tostring(l):match("item:900001") then return "Legplates", l, 3, 63, 58, "", "", 1, "INVTYPE_LEGS", "", 40307, 4, 4, 1 end
-    return GII(l)
-  end
+  -- a Forever-only soulbound blue: plate legs, ilvl 63, sells for 4g 3s 7c. Added to the mock's
+  -- item table: the addon holds its own local GetItemInfo, so a replaced global isn't seen.
+  MOCK_ITEMS[900001] = {"Legplates", 3, 40307, 63, 4, 4, 1, "INVTYPE_LEGS"}
   local out, write = {}, io.write
   io.write = function(...) out[#out+1] = table.concat({...}); return write(...) end
   SlashCmdList.KIWIFARM("de check |cff0070dd|Hitem:900001::::::::58:::::|h[Legplates]|h|r")
   SlashCmdList.KIWIFARM("de check item:14047")
   SlashCmdList.KIWIFARM("de check")
   SlashCmdList.KIWIFARM("de")
-  io.write, GetItemInfo = write, GII
+  io.write = write
+  MOCK_ITEMS[900001] = nil
   local all = table.concat(out, "\n")
   assert(all:find("DE tooltip hooks: ", 1, true), "hooks listed")
   assert(all:find("bindType 1, sellPrice 40307", 1, true), "item fields printed")
