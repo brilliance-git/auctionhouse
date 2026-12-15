@@ -1470,7 +1470,7 @@ end
 
 -- ============================================================================
 -- Disenchant or sell? (added in 2.26-ah5; hooks, placement and /kfarm de check in 2.26-ah6; Auctionator prices in 2.26-ah8)
--- A tooltip line on green, blue and epic armor and weapons: expected disenchant value,
+-- A tooltip line on green, blue and epic armor and weapons: the most likely disenchant result's value,
 -- vendor price, the item's own Horde AH price, and which of the three pays most. Every
 -- AH price (the materials' and the item's) comes from Prices.lua (KiwiFarmPrices).
 -- /kfarm de lists the bag items worth disenchanting. The functions hang off FarmLog
@@ -1492,7 +1492,7 @@ do
 		-- DE[quality] is a list of item-level tiers. Each tier is
 		--   { highest item level of the tier, a = armor results, w = weapon results (nil: same as a) }
 		-- and each result is { material item ID, chance, min quantity, max quantity }.
-		-- The expected quantity is the mean of min and max. Items above the last tier use it.
+		-- The row values the highest-chance result at the mean of min and max. Items above the last tier use it.
 		return {
 			-- Uncommon (green). Source: the Classic "Disenchanting tables" page on warcraft.wiki.gg
 			-- (Wowpedia), checked 2026-12-15. Armor gives mostly dust, weapons mostly essence.
@@ -1632,9 +1632,10 @@ do
 			config.deTag and "on" or "off") )
 	end
 
-	-- expected disenchant value in copper, true if a material has no AH price (the value
-	-- is then a lower bound), and the materials { {id, chance, qty, price, source, age} }.
-	-- nil and the reason if not disenchantable or no material is priced.
+	-- disenchant value in copper: the most likely result's quantity x its AH price; false (kept
+	-- for callers: the value is never a lower bound now); and the materials
+	-- { {id, chance, qty, price, source, age} }. nil and the reason if not disenchantable or the
+	-- most likely result has no price.
 	function FarmLog.DisenchantValue(quality, ilvl, isWeapon)
 		local tiers = DE[quality]
 		if not (tiers and ilvl and ilvl >= tiers.min) then
@@ -1644,18 +1645,19 @@ do
 		for i=1,#tiers do
 			if ilvl <= tiers[i][1] then tier = tiers[i]; break end
 		end
-		local value, priced, partial, mats = 0, false, false, {}
+		-- (2.26-ah9) the value is the most likely result only, not the average over all results:
+		-- a rare high roll (a 1.3% Nexus Crystal) must not inflate it. Ranges use the mean quantity.
+		local mats, likely = {}, nil
 		for _, r in ipairs( isWeapon and tier.w or tier.a ) do
 			local qty = (r[3]+r[4]) / 2
 			local p, src, age = FarmLog.DEPrice(r[1])
 			mats[#mats+1] = { id = r[1], chance = r[2], min = r[3], max = r[4], qty = qty, price = p, source = src, age = age }
-			if p then
-				value, priced = value + r[2] * qty * p, true
-			else
-				partial = true
-			end
+			if not likely or r[2] > likely.chance then likely = mats[#mats] end
 		end
-		if priced then return floor(value+0.5), partial, mats end
+		if likely and likely.price then return floor(likely.qty * likely.price + 0.5), false, mats end
+		if likely then
+			return nil, format("no AH price for the most likely result (%s): no Auctionator scan within maxage and not in Prices.lua", MAT_NAMES[likely.id] or tostring(likely.id))
+		end
 		return nil, (KiwiFarmPrices or AtrAPI()) and "no priced material (Auctionator or Prices.lua)" or "no priced material: no Auctionator and no Prices.lua"
 	end
 
@@ -1740,7 +1742,7 @@ do
 	-- The tooltip row (2.26-ah8), one AddDoubleLine styled like Auctionator's rows:
 	--   left  "Disenchant (Large Brilliant Shard)": green when disenchanting is the best option
 	--         by the verdict rule, grey when vendor or AH pays more; "[Atr]" etc. with /kfarm de tag on
-	--   right the expected disenchant value with coin icons, ">= " first when it's a lower bound
+	--   right the most likely result's value with coin icons (2.26-ah9: no longer the average)
 	-- The left text always starts with one of the two ROW_MARKS: that's how the row is found
 	-- again (dedupe).
 	local COLOR_DE, COLOR_NOT_DE = "|cFF1EFF00", "|cFF9D9D9D"

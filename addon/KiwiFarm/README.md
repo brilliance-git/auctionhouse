@@ -59,18 +59,19 @@ Green, blue and epic **armor and weapons** get one extra tooltip row, right unde
 (bags, links in chat, loot, anywhere the game shows an item tooltip). It's a two-column row,
 like Auctionator's:
 
-    Disenchant (Large Brilliant Shard)              2g 48s 65c     (coin icons in game)
+    Disenchant (Large Brilliant Shard)              1g 75s 28c     (coin icons in game)
 
 - **Left: the most likely result.** The single highest-chance result for the item's quality and
   item level, with its quantity: `Disenchant (Large Brilliant Shard)`,
   `Disenchant (1-2 Illusion Dust)`, `Disenchant (2-4 Small Radiant Shard)`.
 - **Colour = verdict.** Green when disenchanting pays most; grey when vendoring or selling the
-  item on the AH pays more. The rule: the highest of the expected DE value, the vendor price and
+  item on the AH pays more. The rule: the highest of the likely DE value (below), the vendor price and
   the item's own AH price. Values within 5% of the best count as a tie, and a tie goes to the
   least effort: Vendor, then AH, then Disenchant.
-- **Right: the expected disenchant value**: for each possible result, chance x average quantity
-  x the material's AH price. `>=` in front means a possible material has no price: the value counts
-  only the priced ones, so it's a lower bound (and the colour may undersell DE).
+- **Right: what you would most likely get** (2.26-ah9): the most likely result's average quantity x
+  its AH price. Rare high rolls (the 1.3% Nexus Crystal from 56+ blues, a 5% shard from a green) are
+  left out, so the number is never inflated by a lucky drop. If the most likely result has no AH
+  price, the item gets no row.
 - The disenchant tables (dust, essence and shard by quality and item level, armor and weapons apart
   for greens) are one commented table near the top of the "Disenchant or sell?" block in
   `KiwiFarm.lua`, with their sources, so they're easy to fix.

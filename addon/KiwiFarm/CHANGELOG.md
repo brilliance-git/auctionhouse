@@ -1,5 +1,9 @@
 # Kiwi Farm
 
+## 2.26-ah9 (2026-12-17, modified copy for the auctionhouse repo)
+
+- The disenchant row now shows what you would most likely get: the most likely result's quantity x its AH price, not the average over every result. A 56+ blue used to show about 2.37g (a Large Brilliant Shard plus 1.3% of a Nexus Crystal) when the shard alone is about 1.75g; it now shows the shard. The colour (DE vs vendor vs AH) uses the same value, so DE no longer wins on a rare high roll. No `>=` any more: if the most likely result has no price, there is no row.  
+
 ## 2.26-ah8 (2026-12-17, modified copy for the auctionhouse repo)
 
 - The "disenchant or sell?" tooltip line is now one two-column row, like Auctionator's: "Disenchant (most likely result)" on the left, the expected value with coin icons on the right. The left text is green when disenchanting pays most (same rule: ties within 5% go to Vendor, then AH, then DE), grey when vendor or AH pays more. The vendor and AH prices and the verdict word are no longer on the row.  
