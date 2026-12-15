@@ -154,7 +154,7 @@ scripts/kiwifarm_prices.py write addon/KiwiFarm/Prices.lua (Horde AH prices for 
 scripts/build_addon.py    pack addon/KiwiFarm into dist/KiwiFarm.zip (--prices refreshes the AH prices first)
 addon/KiwiFarm/           KiwiFarm addon source with a per-session, per-run farm log added (install notes inside)
 dist/KiwiFarm.zip         the addon, ready to unzip into Interface/AddOns
-tests/kiwifarm/           out-of-game test for the addon changes (lua5.1 tests/kiwifarm/run.lua)
+tests/kiwifarm/           out-of-game tests for the addon changes (lua5.1 tests/kiwifarm/run.lua, standalone.lua, tooltip.lua)
 docs/                     dated analyses and research, plus the farm log
 ```
 

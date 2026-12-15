@@ -4,7 +4,7 @@ A copy of KiwiFarm 2.26 by MiCHaeL (CurseForge project 350500, GPLv3), with a **
 added so that test runs can be priced against the Horde AH with `scripts/kiwifarm_report.py`.
 Everything the original addon does still works the same way.
 
-## What was added (version 2.26-ah5)
+## What was added (version 2.26-ah6)
 
 ### The farm log
 One record per session in the SavedVariables (`history`, the last 300 sessions), with one entry
@@ -54,7 +54,7 @@ stays in the same run.
   didn't reset the vertical position.
 
 
-### Disenchant or sell? (new in 2.26-ah5)
+### Disenchant or sell? (new in 2.26-ah5, fixed in 2.26-ah6)
 Green, blue and epic **armor and weapons** get one extra tooltip line (bags, links in chat,
 loot, anywhere the game shows an item tooltip):
 
@@ -78,6 +78,17 @@ loot, anywhere the game shows an item tooltip):
   for the item level.
 - **`/kfarm de`** lists the items in your bags where disenchanting beats both vendor and AH, and
   how much more it pays.
+- **The line sits right under "Sell Price".** If the tooltip has no money line yet when the item
+  is set, the DE line waits for it and is added the moment the client adds "Sell Price" (or on
+  the next frame if it never comes). Both tooltip hook paths are used (the newer
+  `TooltipDataProcessor` and the classic `OnTooltipSetItem`), and the line is added at most once
+  however often the tooltip refreshes.
+- **`/kfarm de check`** (hover an item while you type it, or `/kfarm de check [item link]`) says
+  why an item gets a line or not: the installed version, the age of `Prices.lua`, which hook paths
+  are active, the item's quality, item level, class, bind type and sell price, and then the DE
+  result or the exact reason there's none (not cached yet, wrong class or quality, no DE tier, no
+  priced material). An error inside the tooltip code is printed once per session in chat; `check`
+  repeats the last one.
 
 Limits: the tooltip can't tell a soulbound BoE item (equipped once) from an unbound one, so it
 may show an AH price for it; `/kfarm de` does check the bag slot's bound flag. Items that are never
@@ -91,7 +102,7 @@ follow the Classic tables.
    `KiwiFarm/`, with everything the addon needs (libraries and translations included), so it
    works as a fresh install. If KiwiFarm is already installed, let it overwrite the files.
 4. **Turn off automatic updates for KiwiFarm** in the CurseForge or Wago app, or an update will
-   overwrite the changes. The version on the AddOns screen should read `2.26-ah5`.
+   overwrite the changes. The version on the AddOns screen should read `2.26-ah6`.
 
 **Updating:** download the zip again and unzip it over the folder. Your data lives in
 `WTF/.../SavedVariables/KiwiFarm.lua`, not in the addon folder, so it is kept.
@@ -136,4 +147,5 @@ within 10% (at 95% confidence).
 `lua5.1 tests/kiwifarm/run.lua` runs the addon against a mocked WoW API, and
 `lua5.1 tests/kiwifarm/standalone.lua` checks that it works without its libraries. It plays out a two-run
 session (a corpse run, a reset, a boss kill with its loot, a death, combat, potions used, a
-hidden loot message, a repair), an export, and a second session that auto-finishes when idle.
+hidden loot message, a repair), an export, a second session that auto-finishes when idle, and
+`/kfarm de check` on a soulbound blue.

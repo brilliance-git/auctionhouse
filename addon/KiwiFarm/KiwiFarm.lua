@@ -6,6 +6,7 @@
 -- prices; idle auto-finish; logout/login reminders; a Horde AH price source (Prices.lua);
 -- runs without its optional libraries;
 -- 2026-12-15: a "disenchant or sell?" tooltip line and /kfarm de;
+-- 2026-12-16: sturdier tooltip hooks, the line under "Sell Price", /kfarm de check;
 -- and fixes two small bugs. Released under the GNU GPL v3, like the original (see LICENSE).
 -- ============================================================================
 
@@ -1467,7 +1468,7 @@ do
 end
 
 -- ============================================================================
--- Disenchant or sell? (added in 2.26-ah5)
+-- Disenchant or sell? (added in 2.26-ah5; hooks, placement and /kfarm de check in 2.26-ah6)
 -- A tooltip line on green, blue and epic armor and weapons: expected disenchant value,
 -- vendor price, the item's own Horde AH price, and which of the three pays most. Every
 -- AH price (the materials' and the item's) comes from Prices.lua (KiwiFarmPrices).
@@ -1542,10 +1543,13 @@ do
 	local TIE = 0.95 -- values within 5% of the best count as a tie: Vendor, then AH, then DE
 
 	-- expected disenchant value in copper, and true if a material has no AH price
-	-- (the value is then a lower bound). nil if not disenchantable or no material is priced.
+	-- (the value is then a lower bound). nil and the reason if not disenchantable or no
+	-- material is priced.
 	function FarmLog.DisenchantValue(quality, ilvl, isWeapon)
 		local tiers = DE[quality]
-		if not (tiers and ilvl and ilvl >= tiers.min) then return end
+		if not (tiers and ilvl and ilvl >= tiers.min) then
+			return nil, format("no DE tier (quality %s, item level %s)", tostring(quality), tostring(ilvl))
+		end
 		local tier = tiers[#tiers]
 		for i=1,#tiers do
 			if ilvl <= tiers[i][1] then tier = tiers[i]; break end
@@ -1561,18 +1565,25 @@ do
 			end
 		end
 		if priced then return floor(value+0.5), partial end
+		return nil, KiwiFarmPrices and "no priced material in Prices.lua" or "no priced material: Prices.lua is not loaded"
 	end
 
-	-- { de, partial, vendor, ah, verdict } for an item link, or nil (not disenchantable,
-	-- not cached yet, or no data). bound: the item is known to be soulbound (no AH price).
+	-- { de, partial, vendor, ah, verdict } for an item link, or nil and the reason (not
+	-- disenchantable, not cached yet, or no data). bound: the item is known to be soulbound.
 	local function Evaluate(link, bound)
-		if type(link)~='string' or issecretvalue(link) then return end
+		if type(link)~='string' then return nil, "no item link" end
+		if issecretvalue(link) then return nil, "the item link is a secret value" end
 		local _, _, quality, ilvl, _, _, _, _, _, _, vendor, classID, _, bindType = GetItemInfo(link)
-		if not quality then return end -- not in the item cache yet
+		if not quality then return nil, "not cached (GetItemInfo returned nil): hover the item again" end
 		if classID==nil and GetItemInfoInstant then classID = select(6, GetItemInfoInstant(link)) end
-		if not (quality>=2 and quality<=4 and (classID==2 or classID==4)) then return end -- 2 weapon, 4 armor
+		if not (classID==2 or classID==4) then -- 2 weapon, 4 armor
+			return nil, format("wrong class: classID %s is not armor (4) or weapon (2)", tostring(classID))
+		end
+		if not (quality>=2 and quality<=4) then
+			return nil, format("wrong quality: %s is not green, blue or epic (2-4)", tostring(quality))
+		end
 		local de, partial = FarmLog.DisenchantValue(quality, ilvl, classID==2)
-		if not de then return end
+		if not de then return nil, partial end -- partial holds the reason here
 		local ah
 		if not bound and bindType~=1 and bindType~=4 then -- 1: bind on pickup, 4: quest item
 			local itemID = tonumber(strmatch(link, "item:(%d+)"))
@@ -1597,31 +1608,163 @@ do
 	end
 
 	-- "DE ~1.80g | Vendor 0.52g | AH 2.10g -> Sell on AH" ("||" is a literal "|" in WoW text)
+	local LINE_MARK = "|cFF7FFF72DE|r " -- every DE line starts with this; used to find it again
 	function FarmLog.DisenchantLine(link)
 		local r = Evaluate(link)
 		if not r then return end
-		return format("|cFF7FFF72DE|r %s%s || Vendor %s%s -> |cFFffff00%s|r",
+		return format("%s%s%s || Vendor %s%s -> |cFFffff00%s|r", LINE_MARK,
 			r.partial and ">=" or "~", Gold(r.de), Gold(r.vendor),
 			r.ah and " || AH "..Gold(r.ah) or "", r.verdict)
 	end
 
-	local function OnTooltip(tooltip)
-		if tooltip~=GameTooltip and tooltip~=ItemRefTooltip then return end
-		local ok, line = pcall(function()
-			local _, link = tooltip:GetItem()
-			return FarmLog.DisenchantLine(link)
-		end)
-		if ok and line then
+	-- Tooltip hooks -------------------------------------------------------------
+	-- Two paths are registered, because a client may have either or both and may not run
+	-- one of them for bag items: the TooltipDataProcessor item post-call, and the
+	-- OnTooltipSetItem script of each tooltip below. Dedupe: before adding, the tooltip's
+	-- lines are scanned for our line (LINE_MARK), so a second path, a repeated call, or a
+	-- bag tooltip refreshing itself (it rebuilds every few frames) never adds it twice.
+	-- Placement under "Sell Price": that line is a money frame added by SetTooltipMoney.
+	-- If the item has a sell price and the tooltip shows no money frame yet, the line waits
+	-- (pending) and is added by our SetTooltipMoney post-hook, in the same frame, right after
+	-- the money line. A C_Timer.After(0) fallback adds it next frame if no money line ever
+	-- comes (as long as the tooltip still shows the same item).
+	local TOOLTIPS = { "GameTooltip", "ItemRefTooltip", "ShoppingTooltip1", "ShoppingTooltip2" }
+	local decorated = {} -- [tooltip] = true for the tooltips we add the line to
+	local pending = {}   -- [tooltip] = item link whose DE line waits for the Sell Price line
+	local hookInfo = {}  -- descriptions of the registered hook paths, for /kfarm de check
+	local errorShown, lastError
+	local function Safe(fn, ...)
+		local ok, err = pcall(fn, ...)
+		if not ok then
+			lastError = tostring(err)
+			if not errorShown then -- once per session
+				errorShown = true
+				print("|cFF7FFF72KiwiFarm|r disenchant tooltip error (shown once per session, /kfarm de check repeats it): " .. lastError)
+			end
+		end
+	end
+	local function TooltipLink(tooltip)
+		local _, link = tooltip:GetItem()
+		if type(link)=='string' and not issecretvalue(link) then return link end
+	end
+	local function HasLine(tooltip)
+		local name = tooltip:GetName()
+		if not name then return false end
+		for i=1,(tooltip:NumLines() or 0) do
+			local fs = _G[name.."TextLeft"..i]
+			local text = fs and fs:GetText()
+			if type(text)=='string' and not issecretvalue(text) and strfind(text, LINE_MARK, 1, true)==1 then
+				return true
+			end
+		end
+		return false
+	end
+	local function AddDE(tooltip, link)
+		pending[tooltip] = nil
+		if HasLine(tooltip) then return end
+		local line = FarmLog.DisenchantLine(link)
+		if line then
 			tooltip:AddLine(line, 0.9, 0.9, 0.9)
 			tooltip:Show()
 		end
 	end
-	function FarmLog.TooltipInit()
-		if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType and Enum.TooltipDataType.Item then
-			TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, OnTooltip)
+	local function Deferred(tooltip, link) -- C_Timer fallback: no Sell Price line came
+		if pending[tooltip]==link and tooltip:IsShown() and TooltipLink(tooltip)==link then
+			AddDE(tooltip, link)
+		end
+	end
+	local function Handle(tooltip)
+		if not decorated[tooltip] then return end
+		local link = TooltipLink(tooltip)
+		if not link or pending[tooltip]==link or HasLine(tooltip) then return end
+		local sell = select(11, GetItemInfo(link))
+		if type(sell)=='number' and sell>0 and not tooltip.shownMoneyFrames then
+			pending[tooltip] = link -- the Sell Price line isn't there yet: wait for it
+			if C_Timer and C_Timer.After then
+				C_Timer.After(0, function() Safe(Deferred, tooltip, link) end)
+			end
 		else
-			if GameTooltip and GameTooltip.HookScript then GameTooltip:HookScript("OnTooltipSetItem", OnTooltip) end
-			if ItemRefTooltip and ItemRefTooltip.HookScript then ItemRefTooltip:HookScript("OnTooltipSetItem", OnTooltip) end
+			AddDE(tooltip, link)
+		end
+	end
+	local function MoneyAdded(tooltip) -- after SetTooltipMoney: the Sell Price line is in
+		local link = pending[tooltip]
+		if link and TooltipLink(tooltip)==link then
+			AddDE(tooltip, link)
+		else
+			pending[tooltip] = nil
+		end
+	end
+	local function OnItem(tooltip) Safe(Handle, tooltip) end
+	local function OnCleared(tooltip) pending[tooltip] = nil end
+
+	function FarmLog.TooltipInit()
+		if FarmLog.tooltipHooked then return end
+		FarmLog.tooltipHooked = true
+		local names, cleared = {}, {}
+		for _, name in ipairs(TOOLTIPS) do
+			local tt = _G[name]
+			if type(tt)=='table' and tt.HookScript and tt.HasScript and tt.GetItem then
+				decorated[tt] = true
+				if tt:HasScript("OnTooltipSetItem") then
+					tt:HookScript("OnTooltipSetItem", OnItem)
+					names[#names+1] = name
+				end
+				if tt:HasScript("OnTooltipCleared") then
+					tt:HookScript("OnTooltipCleared", OnCleared)
+					cleared[#cleared+1] = name
+				end
+				tt:HookScript("OnHide", OnCleared)
+			end
+		end
+		if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType and Enum.TooltipDataType.Item then
+			TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, OnItem)
+			hookInfo[#hookInfo+1] = "TooltipDataProcessor item post-call"
+		end
+		if #names>0 then hookInfo[#hookInfo+1] = "OnTooltipSetItem on " .. table.concat(names, ", ") end
+		if #cleared>0 then hookInfo[#hookInfo+1] = "OnTooltipCleared on " .. table.concat(cleared, ", ") end
+		if SetTooltipMoney and hooksecurefunc then
+			hooksecurefunc("SetTooltipMoney", function(frame) if pending[frame] then Safe(MoneyAdded, frame) end end)
+			hookInfo[#hookInfo+1] = "SetTooltipMoney (places the line under Sell Price)"
+		end
+	end
+
+	-- /kfarm de check [link]: hook paths, and why an item gets (or doesn't get) a DE line
+	function FarmLog.DisenchantCheck(args)
+		local P = "|cFF7FFF72KiwiFarm|r "
+		print( P .. "version " .. tostring(versionStr) .. ", Prices.lua " ..
+			(KiwiFarmPrices and date("%Y-%m-%d", KiwiFarmPrices.updated or 0) or "not loaded") )
+		print( P .. "DE tooltip hooks: " .. (#hookInfo>0 and table.concat(hookInfo, "; ") or "none registered") )
+		if not (C_Timer and C_Timer.After) then print( P .. "no C_Timer.After: no next-frame fallback for the Sell Price wait." ) end
+		if lastError then print( P .. "last tooltip error: " .. lastError ) end
+		local link, from = args and strmatch(args, "(item:[%-%d:]+)"), "the link given"
+		local tt = GameTooltip
+		if not link and type(tt)=='table' and tt.IsShown and tt:IsShown() and tt.GetItem then
+			local _, l = tt:GetItem()
+			if l~=nil and issecretvalue(l) then
+				print( P .. "the item under the mouse has a secret link: the line can't be shown for it." )
+				return
+			end
+			link, from = l, "the item under the mouse"
+		end
+		if not link then
+			print( P .. "no item: hover an item while typing the command, or add a link: /kfarm de check [item link]" )
+			return
+		end
+		local name, _, quality, ilvl, _, _, _, _, _, _, sellPrice, classID, subClassID, bindType = GetItemInfo(link)
+		print( format("%s%s: %s, quality %s, ilvl %s, classID %s, subclassID %s, bindType %s, sellPrice %s", P, from,
+			tostring(name), tostring(quality), tostring(ilvl), tostring(classID), tostring(subClassID),
+			tostring(bindType), tostring(sellPrice)) )
+		local r, why = Evaluate(link)
+		if r then
+			print( format("%sDE %s%d, vendor %d, AH %s (copper) -> %s. Line: %s", P, r.partial and ">=" or "~", r.de,
+				r.vendor, r.ah and tostring(r.ah) or "none", r.verdict, FarmLog.DisenchantLine(link) or "?") )
+			if from=="the item under the mouse" then
+				print( P .. "this tooltip " .. (HasLine(tt) and "has" or "does NOT have") .. " the DE line" ..
+					(tt.shownMoneyFrames and ", and shows a money line" or ", and no money line") .. "." )
+			end
+		else
+			print( P .. "no DE line: " .. tostring(why) )
 		end
 	end
 
@@ -2488,7 +2631,11 @@ SlashCmdList.KIWIFARM = function(args)
 	elseif arg1 == 'log' then
 		FarmLog.Print(arg2)
 	elseif arg1 == 'de' then
-		FarmLog.DisenchantList()
+		if arg2 == 'check' then
+			FarmLog.DisenchantCheck(args)
+		else
+			FarmLog.DisenchantList()
+		end
 	elseif arg1 == 'note' then
 		FarmLog.Note( strmatch(args, "^%s*%S+%s+(.-)%s*$") )
 	elseif arg1 == 'wipestats' then
@@ -2517,6 +2664,7 @@ SlashCmdList.KIWIFARM = function(args)
 		print("  /kfarm idle <min>  -- auto-finish after this many idle minutes (0 = off, default 20)")
 		print("  /kfarm prices      -- show the age of the AH price file")
 		print("  /kfarm de          -- bag items worth more disenchanted than vendored or sold")
+		print("  /kfarm de check [link] -- why an item (hovered or linked) gets a DE tooltip line or not")
 	end
 end
 

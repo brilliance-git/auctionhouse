@@ -60,8 +60,12 @@ REPAIR = 0
 function GetRepairAllCost() return REPAIR, REPAIR>0 end
 local ITEMS = { [14047]={"Runecloth",1,1000}, [2589]={"Linen Cloth",1,13}, [999]={"Broken Tooth",0,250} }
 ITEMS[118] = {"Minor Healing Potion",1,15}
+-- ITEMS[id] = {name, quality, sellPrice [, ilvl, classID, subclassID, bindType, equipLoc]}.
+-- MOCK_ITEMS lets a test add items: the addon keeps its own local GetItemInfo, so replacing
+-- the global function after load has no effect.
+MOCK_ITEMS = ITEMS
 function GetItemInfo(link) local id = tonumber(link) or tonumber(link:match("item:(%d+)")); local i = ITEMS[id]; if not i then return nil end
-  return i[1], link, i[2], 50, 50, "", "", 1, "", "", i[3], 4, 0 end
+  return i[1], link, i[2], i[4] or 50, i[4] or 50, "", "", 1, i[8] or "", "", i[3], i[5] or 4, i[6] or 0, i[7] end
 function IsInGroup() return false end
 function print(...) io.write(table.concat({...}," ").."\n") end
 FRAMES = frames
