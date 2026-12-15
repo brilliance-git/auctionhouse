@@ -13,7 +13,7 @@ local MONEY_TEXT = "Sell Price: 4g 3s 7c"
 
 -- a GameTooltip with lines, scripts and a money frame
 local function NewTooltip(name)
-  local tt = { lines = {}, scripts = {}, shown = false }
+  local tt = { lines = {}, rights = {}, scripts = {}, shown = false }
   function tt:GetName() return name end
   function tt:HasScript(s) return s=="OnTooltipSetItem" or s=="OnTooltipCleared" or s=="OnHide" end
   function tt:HookScript(s, fn) self.scripts[s] = self.scripts[s] or {}; table.insert(self.scripts[s], fn) end
@@ -21,11 +21,12 @@ local function NewTooltip(name)
   function tt:GetItem() return self.itemName, self.link end
   function tt:NumLines() return #self.lines end
   function tt:AddLine(text) table.insert(self.lines, text); _G[name.."TextLeft"..#self.lines] = { GetText=function() return text end } end
+  function tt:AddDoubleLine(left, right) self:AddLine(left); self.rights[#self.lines] = right end
   function tt:Show() self.shown = true end
   function tt:IsShown() return self.shown end
   function tt:Clear()
     for i=1,#self.lines do _G[name.."TextLeft"..i] = nil end
-    self.lines, self.shownMoneyFrames = {}, nil
+    self.lines, self.rights, self.shownMoneyFrames = {}, {}, nil
     self:Fire("OnTooltipCleared")
   end
   -- what the client does for an item: name line, OnTooltipSetItem, then the Sell Price line
@@ -58,6 +59,9 @@ TIMER_CALLS = 0
 C_Timer.After = function() TIMER_CALLS = TIMER_CALLS + 1 end
 
 dofile(dir .. "../../addon/KiwiFarm/Prices.lua")
+-- fixed prices for the row tests (2.26-ah8): Large Brilliant Shard 2g, Nexus Crystal 50g
+KiwiFarmPrices[14344], KiwiFarmPrices[20725] = 20000, 500000
+KiwiFarmPrices[11178] = 13000 -- Large Radiant Shard 1.30g
 assert(loadfile(dir .. "../../addon/KiwiFarm/KiwiFarm.lua"))("KiwiFarm")
 local addon = KiwiFarm
 local function ev(e, ...) addon.scripts.OnEvent(addon, e, ...) end
@@ -71,7 +75,9 @@ MOCK_ITEMS[900001] = {"Legplates", 3, 40307, 63, 4, 4, 1, "INVTYPE_LEGS"}
 local link = "|cff0070dd|Hitem:900001::::::::58:::::|h[Legplates]|h|r"
 local function count(tt)
   local n, at = 0, nil
-  for i, l in ipairs(tt.lines) do if l:find("|cFF7FFF72DE|r ", 1, true)==1 then n, at = n + 1, i end end
+  for i, l in ipairs(tt.lines) do
+    if l:find("|cFF1EFF00Disenchant (", 1, true)==1 or l:find("|cFF9D9D9DDisenchant (", 1, true)==1 then n, at = n + 1, i end
+  end
   return n, at
 end
 local function moneyAt(tt) for i, l in ipairs(tt.lines) do if l==MONEY_TEXT then return i end end end
@@ -81,6 +87,10 @@ GT:SetItem("Legplates", link)
 local n, at = count(GT)
 assert(n==1, "DE line added once (got "..n..")")
 assert(moneyAt(GT) and at==moneyAt(GT)+1, "DE line right after the Sell Price line")
+-- (2.26-ah8) one double line: grey "Disenchant (Large Brilliant Shard)" (vendor 4.03g pays more than
+-- DE 0.987 x 2g + 0.013 x 50g = 2.62g), the value on the right (plain text: the mock has no GetMoneyString)
+assert(GT.lines[at]=="|cFF9D9D9DDisenchant (Large Brilliant Shard)|r", "row left text: "..tostring(GT.lines[at]))
+assert(GT.rights[at]=="2.62g", "row right text: "..tostring(GT.rights[at]))
 print("  1st show: " .. table.concat(GT.lines, " / "))
 
 -- 2. a refresh: OnTooltipSetItem again for the same link, no rebuild: still one line
@@ -97,8 +107,11 @@ assert(n==1 and at==moneyAt(GT)+1, "rebuild: one DE line after Sell Price")
 MOCK_ITEMS[900002] = {"Unsellable Bracers", 3, 0, 50, 4, 4, 2, "INVTYPE_WRIST"}
 GT:Clear(); GT:AddLine("Unsellable Bracers"); GT.itemName, GT.link = "Unsellable Bracers", "item:900002"
 GT:Fire("OnTooltipSetItem")
-n = count(GT)
+n, at = count(GT)
 assert(n==1, "no sell price: DE line added at once (got "..n..")")
+-- (2.26-ah8) disenchanting pays most (no vendor price, no AH price): green, one Large Radiant Shard
+assert(GT.lines[at]=="|cFF1EFF00Disenchant (Large Radiant Shard)|r", "green row: "..tostring(GT.lines[at]))
+assert(GT.rights[at]=="1.30g", "green row value: "..tostring(GT.rights[at]))
 -- 5. (2.26-ah7) money first, no shownMoneyFrames flag: the line is added in the same call,
 --    under Sell Price, with no next-frame timer
 GT:Fire("OnHide"); GT.shown = false -- a fresh show
