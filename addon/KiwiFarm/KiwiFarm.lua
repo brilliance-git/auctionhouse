@@ -1667,7 +1667,12 @@ do
 		local function add(src, a)
 			if src=='Atr' then atr, age = atr + 1, max(age, a or 0) elseif src=='file' then file = file + 1 end
 		end
-		for _, m in ipairs(r.mats) do add(m.source, m.age) end
+		-- (2.26-ah9) only the most likely material: the value uses no other material's price
+		local likely
+		for _, m in ipairs(r.mats) do
+			if not likely or m.chance > likely.chance then likely = m end
+		end
+		if likely then add(likely.source, likely.age) end
 		if r.ah then add(r.ahSource, r.ahAge) end
 		if atr>0 and file>0 then return 'mix' end
 		if atr>0 then return age>=1 and format("Atr %dd", floor(age)) or 'Atr' end

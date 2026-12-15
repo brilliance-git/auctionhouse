@@ -2,7 +2,8 @@
 
 ## 2.26-ah9 (2026-12-17, modified copy for the auctionhouse repo)
 
-- The disenchant row now shows what you would most likely get: the most likely result's quantity x its AH price, not the average over every result. A 56+ blue used to show about 2.37g (a Large Brilliant Shard plus 1.3% of a Nexus Crystal) when the shard alone is about 1.75g; it now shows the shard. The colour (DE vs vendor vs AH) uses the same value, so DE no longer wins on a rare high roll. No `>=` any more: if the most likely result has no price, there is no row.  
+- The disenchant row now shows what you would most likely get: the most likely result's quantity x its AH price, not the average over every result. A 56+ blue used to show about 2.37g (a Large Brilliant Shard plus 1.3% of a Nexus Crystal) when the shard alone is about 1.75g; it now shows the shard. The colour (DE vs vendor vs AH) uses the same value, so DE no longer wins on a rare high roll. No `>=` any more: if the most likely result has no price, there is no row.
+- The source tag (`/kfarm de tag on`) also counts only the most likely result's price (and the item's own AH price), so a rarer material from another source no longer turns `[Atr]` into `[mix]`.
 
 ## 2.26-ah8 (2026-12-17, modified copy for the auctionhouse repo)
 
