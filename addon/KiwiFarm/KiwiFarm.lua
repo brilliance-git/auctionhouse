@@ -1582,13 +1582,20 @@ do
 	end
 	FarmLog.DEAuctionator = AtrAPI
 	-- copper (net of the 5% cut), source ('Atr' or 'file') and age in days (Atr only), or nil
-	function FarmLog.DEPrice(itemID)
+	-- link (optional): look the price up by item link, which finds gear Auctionator stores per item level
+	function FarmLog.DEPrice(itemID, link)
 		if type(itemID)~='number' then return end
 		if FarmLog.DESource()=='auctionator' then
 			local v1 = AtrAPI()
 			if v1 then -- pcall: Auctionator raises errors (ComposeError) on bad input
-				local ok1, price = pcall(v1.GetAuctionPriceByItemID, 'KiwiFarm', itemID)
-				local ok2, age = pcall(v1.GetAuctionAgeByItemID, 'KiwiFarm', itemID)
+				local ok1, price, ok2, age
+				if type(link)=='string' and v1.GetAuctionPriceByItemLink and v1.GetAuctionAgeByItemLink then
+					ok1, price = pcall(v1.GetAuctionPriceByItemLink, 'KiwiFarm', link)
+					ok2, age = pcall(v1.GetAuctionAgeByItemLink, 'KiwiFarm', link)
+				else
+					ok1, price = pcall(v1.GetAuctionPriceByItemID, 'KiwiFarm', itemID)
+					ok2, age = pcall(v1.GetAuctionAgeByItemID, 'KiwiFarm', itemID)
+				end
 				if ok1 and ok2 and type(price)=='number' and price>0 and type(age)=='number' and age<=FarmLog.DEMaxAge() then
 					return floor(price*ATR_CUT+0.5), 'Atr', age
 				end
@@ -1683,7 +1690,7 @@ do
 		if not de then return nil, partial end -- partial holds the reason here
 		local ah, ahSource, ahAge
 		if not bound and bindType~=1 and bindType~=4 then -- 1: bind on pickup, 4: quest item
-			ah, ahSource, ahAge = FarmLog.DEPrice( tonumber(strmatch(link, "item:(%d+)")) )
+			ah, ahSource, ahAge = FarmLog.DEPrice( tonumber(strmatch(link, "item:(%d+)")), link )
 		end
 		vendor = vendor or 0
 		local best = max(de, vendor, ah or 0)

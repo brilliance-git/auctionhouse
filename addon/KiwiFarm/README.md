@@ -124,9 +124,10 @@ follow the Classic tables.
 
 ### Avoid duplicate prices
 Auctionator adds its own "Vendor" line, which repeats the game's "Sell Price". Turn it off:
-Auctionator's config (`/atr config`) → **Tooltips** → untick **"Show vendor sell prices in item
-tooltips"** (setting `vendor_tooltips`). Keep its "Auction" line: it shows the item's AH price from your scans, which the
-KiwiFarm row no longer repeats.
+type `/atr config vendor_tooltips false`, or press Esc → **Options** → **AddOns** →
+**Auctionator** → **Tooltips** and untick **"Show vendor sell prices in item tooltips"**.
+(`/atr config` on its own only prints every Auctionator setting.) Keep its "Auction" line: it
+shows the item's AH price from your scans, which the KiwiFarm row no longer repeats.
 
 ## Install
 1. Download **`dist/KiwiFarm.zip`** from the repo (on GitHub: open the file, then "Download raw file").
