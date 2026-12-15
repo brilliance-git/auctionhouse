@@ -253,6 +253,35 @@ do
   ATR.fail = true
   assert(check():find(FILE, 1, true), "Atr error: Prices.lua")
   ATR.fail = nil
+  -- by-link functions present (Auctionator stores gear per item level): the item's own price
+  -- comes from them; the materials always use the by-ID functions
+  local linkCalls, idCalls = {}, {}
+  local byID, ageByID = api.GetAuctionPriceByItemID, api.GetAuctionAgeByItemID
+  api.GetAuctionPriceByItemID = function(c, id) idCalls[#idCalls+1] = id; return byID(c, id) end
+  api.GetAuctionAgeByItemID = function(c, id) return ageByID(c, id) end
+  api.GetAuctionPriceByItemLink = function(caller, link)
+    assert(type(caller)=="string" and caller~="", "callerID must be a string")
+    assert(type(link)=="string", "link must be a string")
+    linkCalls[#linkCalls+1] = link
+    return 50000
+  end
+  api.GetAuctionAgeByItemLink = function(caller, link) return 1 end
+  s = check()
+  assert(s:find("DE ~19000, vendor 100, AH 47500 (copper)", 1, true), "item AH price by link x 0.95")
+  assert(#linkCalls>=1, "by-link used for the item")
+  for _, l in ipairs(linkCalls) do assert(l:find("item:900003", 1, true), "by-link only for the item, got "..l) end
+  local sawShard, sawItem = false, false
+  for _, id in ipairs(idCalls) do sawShard = sawShard or id==LRAD; sawItem = sawItem or id==ITEM end
+  assert(sawShard, "material by ID")
+  assert(not sawItem, "item not by ID when by-link exists")
+  -- only one of the pair present: back to the by-ID functions for the item
+  api.GetAuctionAgeByItemLink = nil
+  linkCalls, idCalls = {}, {}
+  assert(check():find("DE ~19000, vendor 100, AH 38000 (copper)", 1, true), "no age-by-link: item by ID")
+  assert(#linkCalls==0, "by-link not used without its age function")
+  api.GetAuctionPriceByItemLink = nil
+  api.GetAuctionPriceByItemID, api.GetAuctionAgeByItemID = byID, ageByID
+  assert(check():find("DE ~19000, vendor 100, AH 38000 (copper)", 1, true), "no by-link: item by ID")
   -- settings printed when given with no argument
   s = check("de source")
   assert(s:find("source auctionator", 1, true) and s:find("max age 7 days", 1, true) and s:find("source tag on the row on", 1, true), "settings printed")
