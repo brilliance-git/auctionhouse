@@ -4,6 +4,9 @@ It mirrors the addon's table in addon/KiwiFarm/KiwiFarm.lua (the DE tiers), whos
 greens and epics from the Classic "Disenchanting tables" page on warcraft.wiki.gg (checked
 2026-12-15); blues at item level 41+ from Wowhead Forever's "disenchanted from" lists
 (2026-12-11), lower blues from the Classic table. tests/test_python.py checks that both copies agree.
+Epics at item level 61-65 give one Nexus Crystal on Forever, not Classic's 1-2: Wowhead Forever's
+"disenchants into" tab for Ironfeather Leggings (ilvl 61) shows 50 of 50 disenchants giving a
+single Nexus Crystal (checked 2026-12-16).
 The API has no disenchant data; this is game knowledge.
 
 TABLE[quality] = (lowest item level, [(highest item level of the tier, armor, weapon or None)]),
@@ -64,7 +67,7 @@ TABLE = {
         (50, [(LRAD, 1, 2, 4)], None),
         (55, [(SBRIL, 1, 2, 4)], None),
         (60, [(NEXUS, 1, 1, 1)], None),
-        (65, [(NEXUS, 1, 1, 2)], None),
+        (65, [(NEXUS, 1, 1, 1)], None),   # Forever: 1, not Classic's 1-2 (see below)
     ]),
 }
 

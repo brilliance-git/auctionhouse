@@ -110,3 +110,11 @@ Rugged Leather 319. These are market ceilings: your own rate caps you first (Run
   reliable farm. "Raid gear after 9 Dec": that date has passed.
 - `disenchant-cross-2026-12-11.md`: shard prices have moved (Large Radiant ~0.95g net now), and
   56+ blues no longer double-count the Nexus Crystal.
+
+## Later the same day: epics at 61-65 give one Nexus Crystal
+Wowhead Forever's "disenchants into" tab for Ironfeather Leggings (ilvl 61, item 252486) shows 50 of
+50 disenchants giving a single Nexus Crystal, not Classic's 1-2. `disenchant.py` and the addon
+(2.26-ah11) now use 1. That removes the top three shuffles above: Ironfeather Leggings and Warbear
+Helm make ~4g per craft (~9% margin, below the scanner's 10% minimum), and Robe of the Archmage
+loses money. Buying Ironfeather Leggings on the AH (~52g) to disenchant loses ~4.50g each.
+The best shuffles are now Wild Leather Armor Kit and Elemental Sharpening Stone, ~81-82 g/h each.
