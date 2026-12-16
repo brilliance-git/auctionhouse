@@ -1,5 +1,8 @@
 """Classic disenchant table, the one copy the Python scripts use.
 
+Verified on Forever: blues at item level 41+ (Wowhead Forever "disenchanted from" lists) and epics at
+61-65 (one Nexus Crystal). Everything else is Classic, unverified on Forever.
+
 It mirrors the addon's table in addon/KiwiFarm/KiwiFarm.lua (the DE tiers), whose sources are:
 greens and epics from the Classic "Disenchanting tables" page on warcraft.wiki.gg (checked
 2026-12-15); blues at item level 41+ from Wowhead Forever's "disenchanted from" lists

@@ -282,6 +282,31 @@ do
   api.GetAuctionPriceByItemLink = nil
   api.GetAuctionPriceByItemID, api.GetAuctionAgeByItemID = byID, ageByID
   assert(check():find("DE ~19000, vendor 100, AH 38000 (copper)", 1, true), "no by-link: item by ID")
+  -- (2.26-ah12) lost 2-hour deposits: item 900003 (vendor 100c), 3 postings per sale -> 2 x 5% x 100 = 10c
+  local before = check()
+  local ahBefore = tonumber(strmatch(before, "AH (%d+) %(copper%)"))
+  KiwiFarmPosts = { [900003] = 3.0 }
+  check("de repost 0")
+  s = check()
+  assert(ahBefore and s:find("AH "..(ahBefore - 10).." (copper), after 10 lost deposits and 0 reposting time (sells on 33% of 2-hour postings)", 1, true), "deposit: "..s)
+  -- reposting time: 2 reposts x 10 s at 50 g/h = 2778c
+  check("de repost 10")
+  s = check()
+  assert(s:find("AH "..(ahBefore - 10 - 2778).." (copper), after 10 lost deposits and 2778 reposting time", 1, true), "repost time: "..s)
+  check("de gph 100")
+  assert(check():find("and 5556 reposting time", 1, true), "your time at 100 g/h")
+  check("de gph 50")
+  -- a slow-selling material is worth less in the disenchant value: Large Radiant Shard (the ilvl 50
+  -- blue's result), 2 postings
+  -- per sale in stacks of 1 -> 1 repost x 10 s at 50 g/h = 1389c off each shard
+  local deBefore = tonumber(strmatch(before, "DE ~(%d+)"))
+  KiwiFarmPosts = { [11178] = 2.0 }
+  local deAfter = tonumber(strmatch(check(), "DE ~(%d+)"))
+  assert(deBefore and deAfter and deAfter < deBefore, "slow material lowers DE: "..tostring(deBefore).." -> "..tostring(deAfter))
+  KiwiFarmPosts = nil
+  KiwiFarmPosts = { [900003] = 1.0 }
+  assert(check():find("AH "..ahBefore.." (copper) ->", 1, true), "one posting per sale: no deposit lost")
+  KiwiFarmPosts = nil
   -- (2.26-ah10) the value is the weighted average over every result. A green ilvl 60 armor piece:
   -- 75% 1-2 Illusion Dust, 20% 1-2 Greater Eternal Essence, 5% Large Brilliant Shard.
   MOCK_ITEMS[900004] = {"Test Gloves", 2, 100, 60, 4, 4, 2, "INVTYPE_HAND"}
