@@ -190,6 +190,7 @@ do
   local LRAD, ITEM = 11178, 900003
   local keepShard, keepItem = KiwiFarmPrices[LRAD], KiwiFarmPrices[ITEM]
   KiwiFarmPrices[LRAD], KiwiFarmPrices[ITEM] = 12000, 30000 -- Prices.lua (already net of the 5% cut)
+  KiwiFarmPosts, KiwiFarmLot = nil, nil -- (ah13) no sell-speed costs here; the deposit cases below set their own
   local ATR = { price = {}, age = {} }
   local api = {
     GetAuctionPriceByItemID = function(caller, id)

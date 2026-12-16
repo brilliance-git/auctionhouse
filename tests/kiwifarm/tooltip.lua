@@ -62,6 +62,7 @@ dofile(dir .. "../../addon/KiwiFarm/Prices.lua")
 -- fixed prices for the row tests (2.26-ah8): Large Brilliant Shard 2g, Nexus Crystal 50g
 KiwiFarmPrices[14344], KiwiFarmPrices[20725] = 20000, 500000
 KiwiFarmPrices[11178] = 13000 -- Large Radiant Shard 1.30g
+KiwiFarmPosts, KiwiFarmLot = nil, nil -- (ah13) the fixed prices above, without sell-speed costs
 assert(loadfile(dir .. "../../addon/KiwiFarm/KiwiFarm.lua"))("KiwiFarm")
 local addon = KiwiFarm
 local function ev(e, ...) addon.scripts.OnEvent(addon, e, ...) end
@@ -130,4 +131,33 @@ assert(TIMER_CALLS==0, "money-first refresh: no timer (got "..TIMER_CALLS..")")
 GT:SetItem("Legplates", link, true) -- and an in-place refresh on top
 assert(count(GT)==1, "money-first refresh: still one line after an in-place refresh")
 print("  money first: " .. table.concat(GT.lines, " / "))
+-- 7. (2.26-ah11) an AH browse tooltip: the item sells for 4g but the tooltip never gets a Sell
+--    Price line, and the AH refreshes it many times a second. The first show waits one frame
+--    (timer), every refresh after that adds the line at once: no drop-out, no new timer
+local queued = {}
+C_Timer.After = function(_, fn) TIMER_CALLS = TIMER_CALLS + 1; table.insert(queued, fn) end
+local function ahShow(refresh)
+  if not refresh then GT:Clear(); GT:AddLine("Legplates"); GT:AddLine("Auction x1") end
+  GT.itemName, GT.link = "Legplates", link
+  GT:Fire("OnTooltipSetItem"); GT:Show()
+end
+GT:Fire("OnHide"); GT.shown = false
+TIMER_CALLS = 0
+ahShow()
+assert(count(GT)==0 and TIMER_CALLS==1, "AH first show: waits one frame for a money line")
+for _, fn in ipairs(queued) do fn() end; queued = {}
+assert(count(GT)==1, "AH first show: line added by the fallback")
+for i = 1, 20 do
+  ahShow() -- cleared and rebuilt, same link
+  assert(count(GT)==1, "AH rebuild "..i..": line added at once (got "..count(GT)..")")
+  ahShow(true) -- in-place refresh
+  assert(count(GT)==1, "AH refresh "..i..": still one line")
+end
+assert(TIMER_CALLS==1, "AH refreshes: no new timers (got "..TIMER_CALLS..")")
+-- hiding forgets it: a normal bag tooltip for the same item waits for its Sell Price line again
+GT:Fire("OnHide"); GT.shown = false
+GT:SetItem("Legplates", link)
+n, at = count(GT)
+assert(n==1 and at==moneyAt(GT)+1, "after hide: bag tooltip line after Sell Price again")
+print("  AH: " .. table.concat(GT.lines, " / "))
 print("ALL OK tooltip")

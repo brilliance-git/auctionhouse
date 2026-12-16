@@ -1,5 +1,10 @@
 # Kiwi Farm
 
+## 2.26-ah13 (2026-12-16, modified copy for the auctionhouse repo)
+
+- Fixes the tooltip stutter on the Auction House. AH tooltips have no Sell Price line, so the disenchant row waited one frame for it on every refresh; the AH refreshes its tooltip many times a second, so the row dropped out and came back and the tooltip jumped. Once a tooltip has shown an item with no Sell Price line, its refreshes add the row at once (forgotten when the tooltip hides).
+- The disenchant row is cached for 5 seconds per item (and per `/kfarm de` setting), so refreshes no longer repeat the Auctionator lookups for every material.
+
 ## 2.26-ah12 (2026-12-16, modified copy for the auctionhouse repo)
 
 - The "sell on AH" value now subtracts the 2-hour deposits you'd expect to lose. On Forever a posting costs 5% of the item's vendor price and the deposit comes back when it sells (confirmed from an in-game sale mail), so only postings that expire cost anything: deposit x (postings per sale - 1). Postings per sale come from the new `KiwiFarmPosts` table in Prices.lua (units posted / units sold on the Horde AH). Gear with a high vendor price pays the most; disenchant materials (1c vendor price) pay ~0, so disenchanting saves you those deposits. The verdict colour uses the net value.

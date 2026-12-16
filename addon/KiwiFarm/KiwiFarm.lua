@@ -1791,13 +1791,29 @@ do
 	-- again (dedupe).
 	local COLOR_DE, COLOR_NOT_DE = "|cFF1EFF00", "|cFF9D9D9D"
 	local ROW_MARKS = { COLOR_DE .. "Disenchant (", COLOR_NOT_DE .. "Disenchant (" }
+	-- (2.26-ah11) rows are cached for a few seconds per item link: the AH and bag tooltips refresh
+	-- many times a second, and each evaluation calls Auctionator for every material.
+	local ROW_TTL, rowCache, rowCacheSize = 5, {}, 0
+	local Now = GetTime or time
 	function FarmLog.DisenchantRow(link)
+		local key = link .. "#" .. tostring(config.deSource) .. "#" .. tostring(config.deMaxAge) .. "#" .. tostring(config.deTag)
+			.. "#" .. tostring(config.deRepost) .. "#" .. tostring(config.deTimeGph)
+		local c = rowCache[key]
+		local now = Now()
+		if c and now - c.t < ROW_TTL then return c.left, c.right end
 		local r = Evaluate(link)
-		if not r then return end
-		local left = format("%sDisenchant (%s)|r%s", r.verdict=='Disenchant' and COLOR_DE or COLOR_NOT_DE,
-			LikelyResult(r.mats), config.deTag and format(" |cFF999999[%s]|r", r.tag) or "")
-		return left, (r.partial and ">= " or "") .. Coins(r.de)
+		local left, right
+		if r then
+			left = format("%sDisenchant (%s)|r%s", r.verdict=='Disenchant' and COLOR_DE or COLOR_NOT_DE,
+				LikelyResult(r.mats), config.deTag and format(" |cFF999999[%s]|r", r.tag) or "")
+			right = (r.partial and ">= " or "") .. Coins(r.de)
+		end
+		if rowCacheSize > 500 then wipe(rowCache); rowCacheSize = 0 end
+		if not c then rowCacheSize = rowCacheSize + 1 end
+		rowCache[key] = { t = now, left = left, right = right }
+		return left, right
 	end
+	function FarmLog.DisenchantCacheClear() wipe(rowCache); rowCacheSize = 0 end
 
 	-- Tooltip hooks -------------------------------------------------------------
 	-- Two paths are registered, because a client may have either or both and may not run
@@ -1862,6 +1878,10 @@ do
 		return false
 	end
 	local lastShown = {} -- [tooltip] = link that last got a DE line, until the tooltip hides
+	-- (2.26-ah11) [tooltip] = link whose tooltip showed no Sell Price line (AH browse tooltips):
+	-- its refreshes add the line at once instead of waiting a frame for a money line that never
+	-- comes, which made the AH tooltip jump on every refresh
+	local noMoney = {}
 	local moneyHooked = false -- true once our SetTooltipMoney post-hook is registered
 	local function AddDE(tooltip, link)
 		pending[tooltip] = nil
@@ -1875,6 +1895,7 @@ do
 	end
 	local function Deferred(tooltip, link) -- C_Timer fallback: no Sell Price line came
 		if pending[tooltip]==link and tooltip:IsShown() and TooltipLink(tooltip)==link then
+			noMoney[tooltip] = link
 			AddDE(tooltip, link)
 		end
 	end
@@ -1888,7 +1909,8 @@ do
 		-- adds the line in the same call, right under Sell Price, so it never drops out for a
 		-- frame. Without the hook, a refresh gets the line at once (it can't be placed anyway).
 		local refresh = lastShown[tooltip]==link
-		if type(sell)=='number' and sell>0 and not HasMoney(tooltip) and (moneyHooked or not refresh) then
+		if type(sell)=='number' and sell>0 and not HasMoney(tooltip) and (moneyHooked or not refresh)
+			and noMoney[tooltip]~=link then
 			pending[tooltip] = link -- the Sell Price line isn't there yet: wait for it
 			if C_Timer and C_Timer.After then
 				C_Timer.After(0, function() Safe(Deferred, tooltip, link) end)
@@ -1907,7 +1929,7 @@ do
 	end
 	local function OnItem(tooltip) Safe(Handle, tooltip) end
 	local function OnCleared(tooltip) pending[tooltip] = nil end
-	local function OnHidden(tooltip) pending[tooltip], lastShown[tooltip] = nil, nil end
+	local function OnHidden(tooltip) pending[tooltip], lastShown[tooltip], noMoney[tooltip] = nil, nil, nil end
 
 	function FarmLog.TooltipInit()
 		if FarmLog.tooltipHooked then return end
@@ -1975,7 +1997,7 @@ do
 				r.vendor, r.ah and tostring(r.ah) or "none",
 				r.deposit and format(", after %d lost deposits and %d reposting time (sells on %d%% of 2-hour postings)",
 					r.deposit, r.repost or 0, floor(r.sellChance * 100 + 0.5)) or "",
-				r.verdict, table.concat({FarmLog.DisenchantRow(link)}, " || ")) )
+				r.verdict, (FarmLog.DisenchantCacheClear() or table.concat({FarmLog.DisenchantRow(link)}, " || "))) )
 			local function src(p, s, a)
 				if not p then return "no price" end
 				return format("%d (%s%s)", p, s, (s=='Atr' and a) and format(", %s days old", tostring(a)) or "")
