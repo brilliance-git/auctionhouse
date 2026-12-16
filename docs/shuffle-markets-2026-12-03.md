@@ -1,5 +1,7 @@
 # Shuffle markets: craft → disenchant — 2026-12-03
 
+> **Update 2026-12-16** (`docs/review-fixes-2026-12-16.md`): the scanner now works per craft, in g/h with 1-minute crafts, and counts sales over every hour (several markets below were overstated). Current numbers are in `docs/review-fixes-2026-12-16.md`.
+
 **Question:** is the Leatherworking → disenchant "shuffle" from a Reddit post (r/classicwow,
 late 2026) still profitable on our server? And are there other shuffle markets nobody talks
 about?

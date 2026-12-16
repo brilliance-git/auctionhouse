@@ -1,0 +1,157 @@
+"""Offline tests for the Python helpers. No API key or network needed.
+
+    python3 -m unittest discover -s tests -p 'test_*.py' -v
+"""
+import argparse
+import math
+import re
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "scripts"))
+import disenchant as de
+import wowapi as w
+
+COLS = ["item_id", "min_price", "qty", "lots", "fill_price", "sold_qty", "gone_qty", "gone_value",
+        "new_qty", "taken_qty"]
+
+
+def snap(epoch, rows, gap=3600, diffed=True):
+    """A cached snapshot tuple as wowapi.load_cache returns it."""
+    full = []
+    for r in rows:
+        d = dict(item_id=r[0], min_price=r[1], qty=r[2], lots=1, fill_price=r[1], sold_qty=None,
+                 gone_qty=0 if diffed else None, gone_value=0, new_qty=0, taken_qty=r[3] if diffed else None)
+        d.update(r[4] if len(r) > 4 else {})
+        full.append([d[c] for c in COLS])
+    return (epoch, {"columns": COLS, "rows": full}, gap)
+
+
+class Basics(unittest.TestCase):
+    def test_gold(self):
+        self.assertEqual(w.gold(123456), "12g 34s 56c")
+        self.assertEqual(w.gold(-150), "-1s 50c")
+        self.assertEqual(w.gold(7), "7c")
+        self.assertEqual(w.gold(None), "-")
+
+    def test_est_sold(self):
+        self.assertEqual(w.est_sold({"sold_qty": 3, "taken_qty": 2}), 5)
+        self.assertEqual(w.est_sold({"sold_qty": None, "taken_qty": 4}), 4)    # gear: taken_qty only
+        self.assertEqual(w.est_sold({}), 0)
+
+    def test_find_items_empty_catalog_does_not_download(self):
+        self.assertEqual(w.find_items("x", catalog={}), [])
+
+    def test_ah_units_per_hour(self):
+        self.assertAlmostEqual(w.ah_units_per_hour(240, 0.10, 1), 24)
+        self.assertAlmostEqual(w.ah_units_per_hour(240, 0.10, 24), 1)
+
+
+class Market(unittest.TestCase):
+    def test_rate_counts_unlisted_hours(self):
+        # 24 diffed hours; item 1 is listed (and sells 6) in only 2 of them -> 6 per day, not 72
+        snaps = [snap(0, [(2, 100, 5, 0)], gap=None)]
+        for h in range(1, 25):
+            rows = [(2, 100, 5, 0)]
+            if h in (5, 6):
+                rows.append((1, 100, 10, 3))
+            snaps.append(snap(h * 3600, rows))
+        m = w.market(snaps)
+        self.assertAlmostEqual(m[1]["sold_d"], 6.0)
+        self.assertAlmostEqual(m[1]["hours"], 24.0)
+
+    def test_undiffed_snapshots_are_left_out(self):
+        snaps = [snap(0, [(1, 100, 5, 0)], gap=None),
+                 snap(3600, [(1, 100, 5, 2)]),
+                 snap(7200, [(1, 100, 5, 0)], diffed=False)]
+        self.assertAlmostEqual(w.market(snaps)[1]["sold_d"], 48.0)
+
+    def test_gear_sales_count(self):
+        gear = {"sold_qty": None}           # gear rows: sold_qty is null, taken_qty is not
+        snaps = [snap(0, [(9, 5000, 1, 0, gear)], gap=None), snap(3600, [(9, 5000, 1, 1, gear)])]
+        self.assertAlmostEqual(w.market(snaps)[9]["sold_d"], 24.0)
+
+
+class Disenchant(unittest.TestCase):
+    def test_matches_addon_table(self):
+        lua = (ROOT / "addon/KiwiFarm/KiwiFarm.lua").read_text()
+        block = lua[lua.index("[2] = { min ="):lua.index("[STRANGE] = \"Strange Dust\"")]
+        quals = {2: "Uncommon", 3: "Rare", 4: "Epic"}
+        parts = re.split(r"\[(\d)\] = \{ min = (\d+),", block)[1:]
+        res = re.compile(r"\{(\w+),([\d.]+),(\d+),(\d+)\}")
+        for q, low, body in zip(parts[::3], parts[1::3], parts[2::3]):
+            want_low, tiers = de.TABLE[quals[int(q)]]
+            self.assertEqual(int(low), want_low)
+            got = re.findall(r"\{ (\d+), a = \{ (.*?) \}(?:,\s*w = \{ (.*?) \})? \}", body, re.S)
+            self.assertEqual(len(got), len(tiers), quals[int(q)])
+            for (top, a, wpn), (ptop, pa, pw) in zip(got, tiers):
+                conv = lambda s: [(getattr(de, n), float(p), int(lo), int(hi)) for n, p, lo, hi in res.findall(s)]
+                self.assertEqual(int(top), ptop)
+                self.assertEqual(conv(a), [(m, float(p), lo, hi) for m, p, lo, hi in pa])
+                self.assertEqual(conv(wpn) if wpn else None,
+                                 [(m, float(p), lo, hi) for m, p, lo, hi in pw] if pw else None)
+
+    def test_blue_56_plus_is_not_double_counted(self):
+        e = dict(de.expected("Rare", 60))
+        self.assertAlmostEqual(e[de.LBRIL] + e[de.NEXUS], 1.0)
+
+    def test_weapon_green(self):
+        e = dict(de.expected("Uncommon", 58, weapon=True))
+        self.assertAlmostEqual(e[de.GETERNAL], 0.75 * 1.5)
+        self.assertAlmostEqual(e[de.LBRIL], 0.03)
+
+    def test_not_disenchantable(self):
+        self.assertIsNone(de.expected("Uncommon", 3))
+        self.assertIsNone(de.expected("Common", 60))
+
+    def test_value(self):
+        price = {de.SRAD: 100}.get
+        self.assertAlmostEqual(de.value("Rare", 43, False, price), 100)
+
+
+class FarmLeaderboard(unittest.TestCase):
+    def test_capped_gph(self):
+        import farm_leaderboard as fl
+        s = {"sold_d": 240, "net": 10000, "vendor": 1000}
+        gph, ah = fl.capped_gph(s, rate=30, share=0.10, hours_per_day=1)
+        self.assertAlmostEqual(ah, 24)                       # market takes 24 of the 30
+        self.assertAlmostEqual(gph, (24 * 10000 + 6 * 1000) / 10000)
+        gph24, ah24 = fl.capped_gph(s, rate=30, share=0.10, hours_per_day=24)
+        self.assertAlmostEqual(ah24, 1)
+
+
+class ShuffleScan(unittest.TestCase):
+    def setUp(self):
+        import shuffle_scan as ss
+        self.ss = ss
+        self.args = argparse.Namespace(share=0.10, max_crafts=None, gear_ah=False, cast=60.0, de_cast=0.0,
+                                       hours_per_day=1.0)
+
+    def pricer(self, market, recipe):
+        cat = {"1": {"name": "Mat", "is_stackable": True},
+               "2": {"name": "Tea", "is_stackable": True, "sell_price": 0}}
+        return self.ss.Pricer(cat, set(), {"r": recipe}, market, self.args)
+
+    def test_multi_output_is_per_craft(self):
+        recipe = {"item": 2, "qty": 4, "reagents": [[1, 1]], "category": "x", "name": "Tea", "profession": "Cooking"}
+        market = {1: {"price": 100, "sold_d": 1e9}, 2: {"price": 100, "sold_d": 400}}
+        x = self.ss.evaluate(recipe, self.pricer(market, recipe), self.args)
+        b = x["best"]
+        self.assertEqual(b["route"], "ah")
+        self.assertAlmostEqual(x["cost"], 100)                        # one Mat per craft
+        self.assertAlmostEqual(b["value"], 4 * 100 * w.AH_CUT)          # four Teas per craft
+        self.assertAlmostEqual(b["cap"], 400 * 0.10 / 4)               # 40 Teas a day = 10 crafts
+        self.assertAlmostEqual(b["gph"], (4 * 95 - 100) * 10)
+
+    def test_craft_speed_caps_gph(self):
+        recipe = {"item": 2, "qty": 1, "reagents": [[1, 1]], "category": "x", "name": "Tea", "profession": "Cooking"}
+        market = {1: {"price": 100, "sold_d": 1e9}, 2: {"price": 1000, "sold_d": 1e6}}
+        b = self.ss.evaluate(recipe, self.pricer(market, recipe), self.args)["best"]
+        self.assertAlmostEqual(b["gph"], (950 - 100) * 60)             # 60 crafts an hour
+
+
+if __name__ == "__main__":
+    unittest.main()

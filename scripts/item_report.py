@@ -9,6 +9,7 @@ history are reported as such (for dungeon gear this usually means bind-on-pickup
 The item catalog also holds recipe items that were never listed, so "not in the
 catalog" and "never listed" are different answers.
 """
+import argparse
 import statistics as st
 import sys
 from pathlib import Path
@@ -31,7 +32,7 @@ def summarize(item_id):
         "early": st.median(mp[:third]) if mp else None,
         "late": st.median(mp[-third:]) if mp else None,
         "avg_qty": st.mean(r["qty"] or 0 for r in rows),
-        # estimated sales = sold_qty + taken_qty (commodities only)
+        # estimated sales = sold_qty + taken_qty (commodities and gear), per calendar day
         "sold_d": sum(w.est_sold(r) for r in rows) / days, "gone_d": tot("gone_qty") / days,
         "new_d": tot("new_qty") / days,
     }
@@ -52,7 +53,7 @@ def main(names):
                 continue
             print(f"  min-price median {w.gold(s['median'])}  last {w.gold(s['last'])}  "
                   f"early→late {w.gold(s['early'])} → {w.gold(s['late'])}")
-            print(f"  AH net after 5% cut {w.gold(s['last'] * 0.95)}  vs vendor {w.gold(v['sell_price'])}")
+            print(f"  AH net after 5% cut {w.gold(s['last'] * w.AH_CUT)}  vs vendor {w.gold(v['sell_price'])}")
             print(f"  listed in {s['listed']}/{s['snaps']} snapshots, avg qty {s['avg_qty']:.0f}, "
                   f"per day: est. sold {s['sold_d']:.1f}, gone {s['gone_d']:.0f}, new {s['new_d']:.0f}")
             now = w.item_listings(iid).get("listings") or []
@@ -63,10 +64,18 @@ def main(names):
                 print("  listed right now (Horde AH): none")
 
 
+def cli():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("names", nargs="*", help="item names (exact match first, then substring)")
+    ap.add_argument("--file", help="a text file with one item name per line")
+    a = ap.parse_args()
+    names = list(a.names)
+    if a.file:
+        names += [l.strip() for l in Path(a.file).read_text().splitlines() if l.strip()]
+    if not names:
+        ap.error("give at least one item name or --file")
+    main(names)
+
+
 if __name__ == "__main__":
-    args = sys.argv[1:]
-    if args[:1] == ["--file"]:
-        args = [l.strip() for l in Path(args[1]).read_text().splitlines() if l.strip()]
-    if not args:
-        sys.exit(__doc__)
-    main(args)
+    w.cli(cli)

@@ -1,5 +1,7 @@
 # Shards vs vendor vs raw coin, per soloable dungeon (2026-12-11)
 
+> **Update 2026-12-16** (`docs/review-fixes-2026-12-16.md`): 56+ blues no longer double-count the Nexus Crystal, shards are demand-capped, and shard prices have moved.
+
 **Question:** with current Horde AH shard prices, which dungeons can a level-60 prot warrior
 solo for the most gold per hour? For each dungeon, is it better to vendor the boss blues or
 disenchant them? And how much does the raw coin from mobs add?

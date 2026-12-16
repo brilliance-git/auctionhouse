@@ -159,7 +159,9 @@ def rows_as_dicts(table):
 
 def est_sold(row):
     """Estimated units sold in a snapshot row: sold_qty + taken_qty (None-safe).
-    Only commodities show these; gear shows up in gone_qty (sold or cancelled)."""
+    sold_qty (partly bought commodity stacks) is null for gear. taken_qty covers both
+    commodities and gear: a listing that vanished, unless a cheaper identical copy stayed up
+    (see /openapi.json). gone_qty also counts cancellations, so it is not a sales figure."""
     return (row.get("sold_qty") or 0) + (row.get("taken_qty") or 0)
 
 
@@ -173,7 +175,119 @@ def gold(copper):
 
 
 def find_items(name, catalog=None, exact=False):
-    catalog = catalog or items()
+    if catalog is None:
+        catalog = items()
     n = name.lower()
     return [(int(k), v) for k, v in catalog.items()
             if (v["name"].lower() == n if exact else n in v["name"].lower())]
+
+
+# --- shared conventions (README, Conventions) --------------------------------
+
+AH_CUT = 0.95          # the AH keeps 5% of every sale
+SHARE = 0.10           # share of an item's daily sales one seller can expect to win
+HOURS_PER_DAY = 1.0    # hours a day spent on one activity; an AH market's daily share is
+                       # spread over them, so g/h = min(your rate, share x sold/day / hours) x net
+
+DATA = Path(__file__).with_name("data")
+
+
+def ah_units_per_hour(sold_per_day, share=SHARE, hours_per_day=HOURS_PER_DAY):
+    """Units of one item the AH absorbs per hour of the player's time."""
+    return sold_per_day * share / hours_per_day
+
+
+def load_cache(hours=None, warn_after=2 * 3600):
+    """Offline cache written by scripts/fetch_snapshots.py.
+
+    Returns (catalog, vendor_ids, recipes, snapshots), snapshots = [(epoch, table, gap_s)],
+    oldest first, the last `hours` of them (all when None). gap_s is the time since the
+    previous cached snapshot (None for the first file). Warns on stderr when the newest
+    snapshot is older than warn_after seconds: the cache is stale or still downloading."""
+    import sys
+    snap_dir = DATA / "snapshots"
+    need = [DATA / n for n in ("items.json", "vendor_goods.json", "recipes.json")]
+    files = sorted(snap_dir.glob("*.json"), key=lambda f: int(f.stem)) if snap_dir.exists() else []
+    if not files or not all(f.exists() for f in need):
+        sys.exit("No cached data: run scripts/fetch_snapshots.py first.")
+    age = time.time() - int(files[-1].stem)
+    if age > warn_after:
+        print(f"warning: newest cached snapshot is {age / 3600:.1f} h old; "
+              "run scripts/fetch_snapshots.py to refresh.", file=sys.stderr)
+    epochs = [int(f.stem) for f in files]
+    start = 0 if hours is None else max(0, len(files) - hours)
+    snaps = []
+    for i in range(start, len(files)):
+        try:
+            t = json.loads(files[i].read_text())
+        except ValueError:
+            sys.exit(f"Corrupt cache file {files[i]}: delete it and re-run scripts/fetch_snapshots.py.")
+        snaps.append((epochs[i], t, epochs[i] - epochs[i - 1] if i else None))
+    cat, vendor, recipes = (json.loads(f.read_text()) for f in need)
+    return cat, set(vendor), recipes, snaps
+
+
+def is_diffed(table):
+    """True when a snapshot carries change columns (it was compared with the one before)."""
+    ci = table["columns"].index("gone_qty")
+    return any(r[ci] is not None for r in table["rows"])
+
+
+def market(snaps, ids=None):
+    """Per item over cached snapshots [(epoch, table, gap_s)]:
+    {item_id: {price, min, fill, sold_d, sure_d, new_d, gone_d, qty, lots, rows, listed}}.
+
+    Rates are per calendar day: totals over every diffed snapshot in the window divided by the
+    hours those snapshots cover, including hours when the item was not listed at all (it has no
+    row then, and sold nothing). price = median fill_price, else min_price, over listed rows.
+    rows = [(epoch, row dict)] for callers that need the series."""
+    import statistics as st
+    hours = 0.0
+    per = {}
+    for ep, t, gap in snaps:
+        diffed = gap is not None and is_diffed(t)
+        if diffed:
+            hours += gap / 3600
+        cols = t["columns"]
+        for r in t["rows"]:
+            if ids is not None and r[0] not in ids:
+                continue
+            d = dict(zip(cols, r))
+            e = per.setdefault(r[0], {"rows": [], "sold": 0, "sure": 0, "new": 0, "gone": 0})
+            e["rows"].append((ep, d))
+            if diffed:
+                e["sold"] += est_sold(d)
+                e["sure"] += d.get("sold_qty") or 0
+                e["new"] += d.get("new_qty") or 0
+                e["gone"] += d.get("gone_qty") or 0
+    rate = (lambda x: x / hours * 24) if hours else (lambda x: 0.0)
+    out = {}
+    for iid, e in per.items():
+        rows = [d for _, d in e["rows"]]
+        mins = [d["min_price"] for d in rows if d["min_price"]]
+        fills = [d["fill_price"] for d in rows if d["fill_price"]]
+        vals = [d["fill_price"] or d["min_price"] for d in rows if d["min_price"]]
+        out[iid] = {
+            "price": st.median(vals) if vals else None,
+            "min": st.median(mins) if mins else None,
+            "fill": st.median(fills) if fills else None,
+            "sold_d": rate(e["sold"]), "sure_d": rate(e["sure"]),
+            "new_d": rate(e["new"]), "gone_d": rate(e["gone"]),
+            "qty": st.median(d["qty"] or 0 for d in rows),
+            "lots": st.median(d["lots"] or 0 for d in rows),
+            "listed": len(mins) / len(snaps), "hours": hours, "rows": e["rows"],
+        }
+    return out
+
+
+def cli(main, *args):
+    """Run a script's main(); turn API and network errors into a one-line message."""
+    import sys
+    try:
+        return main(*args)
+    except urllib.error.HTTPError as e:
+        hint = {401: "check WOW_API_KEY", 403: "check WOW_API_KEY", 404: "not found",
+                429: "rate limited; wait a minute", 503: "snapshot being replaced; retry shortly"}
+        sys.exit(f"API error {e.code} on {e.url}: {hint.get(e.code, e.reason)}")
+    except urllib.error.URLError as e:
+        sys.exit(f"Network error reaching {BASE}: {e.reason}")

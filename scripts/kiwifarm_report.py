@@ -24,13 +24,14 @@ import re
 import statistics as st
 import sys
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 import wowapi as w
 
-AH_CUT = 0.95
+AH_CUT = w.AH_CUT
 FARM_LOG = ROOT / "docs" / "farm-log.md"
 NPC_DOCS = ROOT / "docs"
 
@@ -267,8 +268,12 @@ def analyse(pricer, h):
             "sources": sources, "cheap": sum(r["total"] for r in rows if r["q"] in (0, 1))}
 
 
+TZ = timezone.utc   # --tz sets it; the default keeps farm-log dates the same on every machine
+
+
 def start_str(h, fmt="%Y-%m-%d %H:%M"):
-    return time.strftime(fmt, time.localtime(h.get("start", 0)))
+    t = datetime.fromtimestamp(h.get("start", 0), TZ).strftime(fmt)
+    return t + (f" {TZ.key if hasattr(TZ, 'key') else 'UTC'}" if "%H" in fmt else "")
 
 
 def farm_log_row(a, level=None):
@@ -427,7 +432,12 @@ def main():
     ap.add_argument("--zones", action="store_true", help="per-zone g/hr and run spread over ALL sessions")
     ap.add_argument("--csv", metavar="PATH", help="write one row per run, ALL sessions")
     ap.add_argument("--level", help="override the level column")
+    ap.add_argument("--tz", help="time zone for dates and times, e.g. America/Chicago (default UTC)")
     args = ap.parse_args()
+    if args.tz:
+        global TZ
+        from zoneinfo import ZoneInfo
+        TZ = ZoneInfo(args.tz)
 
     found = load(args.file)
     if not any(h for _, h in found):
@@ -457,4 +467,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    w.cli(main)

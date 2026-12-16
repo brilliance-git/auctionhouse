@@ -28,13 +28,15 @@ python3 scripts/item_report.py "Flask of Mojo" "Powerful Mojo"   # any items, by
 python3 scripts/dungeon_drops.py Krol                             # every researched drop for one instance
 python3 scripts/shuffle_scan.py --profession Leatherworking       # recipes that turn AH mats into more gold, by g/h
 ```
+`shuffle_scan.py` and `farm_leaderboard.py` work offline: run `scripts/fetch_snapshots.py` first
+(~200 MB the first time, then only new snapshots). They warn when the cache is over 2 hours old.
 `item_report.py` matches exact names first and falls back to a partial match. It prints:
 - the vendor price;
 - the median AH price, the latest price, and the trend from the first third of the history
   to the last third;
 - what the AH pays after the 5% cut;
 - how many are usually listed, and how many are posted, leave the AH or sell per day
-  (estimated sales = `sold_qty + taken_qty`);
+  (estimated sales = `sold_qty + taken_qty`, per calendar day);
 - what is listed right now, and the cheapest listing.
 
 **Horde AH only.** Every price check uses the home (Horde) auction house. Never check the
@@ -81,15 +83,17 @@ updates the docs below; other chats should read them rather than redo the resear
 
 ### Current plan (level 60)
 Ranked by solo viability first, then modelled g/hr (`python3 scripts/dungeon_farm_model.py`).
-Conservative / optimistic figures.
+Conservative / optimistic figures, re-run 2026-12-16 (`docs/review-fixes-2026-12-16.md`). AH drops
+are demand-capped for farming that loop **1 hour a day** (`--hours-per-day`); farm it longer and
+the AH part shrinks (in brackets: 3 h a day).
 
 | Role | Farm | Why | Status |
 |---|---|---|---|
-| **Baseline (reliable)** | **Krol'dok Stronghold** | ~50 g/hr: **41.2 g/hr from 6 bosses at real sell prices** (BoP blues plus the Expert Campfire blueprint, 4.3%, ~27g) **+ ~8 g/hr trash coin (estimate)**. Mobs 42–45. Ogre Key shortcut. See `docs/kroldok-model-2026-11-23.md` | **first run 2026-12-03: 9.3 g/hr, partial** (1 of 6 bosses; died on a 6-mob pack after Grox, ranged mobs the problem at ilvl ~54). Trash 8.0 g/hr measured. Not trivial solo yet; see `docs/farm-log.md` |
-| **Test first (maybe)** | **Dire Maul East: Pusillin > Zevrim > Hydrospawn > lashers > Alzzin (12 min)** | ~56 / 86 g/hr from real drop tables (Alzzin 1.94 blues, Pusillin 1.35 greens): above Krol'dok on conservative numbers. Non-elite melee lashers suit rage; Alzzin and Lethtendris cast. See `docs/dire-maul-maraudon-real-drops-2026-11-25.md` | not tested solo |
-| **Reliable backup** | **Maraudon: Princess loop (12 min)** | ~41 / 64 g/hr (Princess Theradras 1.89 blues). Mobs 44–52. Next: **Zul'Farrak graveyard + pyramid (15 min) ~39 / 55** (real drop tables, `docs/uldaman-zf-sm-real-drops-2026-11-25.md`) | not tested |
+| **Baseline (now "maybe")** | **Krol'dok Stronghold** | ~47 g/hr: **41.2 g/hr from 6 bosses at real sell prices** (BoP blues plus the Expert Campfire blueprint, 4.3%, ~27g) **+ ~8 g/hr trash coin (estimate)**. Mobs 42–45. Ogre Key shortcut. See `docs/kroldok-model-2026-11-23.md` | **first run 2026-12-03: 9.3 g/hr, partial** (1 of 6 bosses; died on a 6-mob pack after Grox, ranged mobs the problem at ilvl ~54). Trash 8.0 g/hr measured. Not trivial solo yet; see `docs/farm-log.md` |
+| **Test first (maybe)** | **Dire Maul East: Pusillin > Zevrim > Hydrospawn > lashers > Alzzin (12 min)** | ~105 / 134 g/hr (3 h a day: ~89 / 119) from real drop tables (Alzzin 1.94 blues, Pusillin 1.35 greens): above Krol'dok on conservative numbers. Non-elite melee lashers suit rage; Alzzin and Lethtendris cast. See `docs/dire-maul-maraudon-real-drops-2026-11-25.md` | not tested solo |
+| **Best reliable** | **Maraudon: Princess loop (12 min)** | ~57 / 80 g/hr (Princess Theradras 1.89 blues). Mobs 44–52. Next: **Zul'Farrak graveyard + pyramid (15 min) ~39 / 55** (real drop tables, `docs/uldaman-zf-sm-real-drops-2026-11-25.md`) | not tested |
 | Other "maybe" | BRD entrance loop (~34 / 54), Alcaz Prison (~29 / 48), Sunken Temple Jammal'an + Ogom (~20 / 30; the balcony trolls drop no blues) | see `docs/dungeon-loops-15min-2026-11-25.md` | not tested |
-| **Unlikely solo (highest value)** | **Stratholme** (Undead ziggurats + Ramstein ~105 / 135, Living Willey + Galford ~103 / 130), LBRS (~77), Shaper's Terrace Nanaya loop (~70), DM North to Gordok (~63), Scholomance (~58) | Boss greens and BoE set pieces from real drop tables. Level 57–62 elite casters, no documented prot-warrior solo. Try one pack first, or come back with raid gear after 9 Dec. See `docs/classic-dungeons-real-drops-2026-11-25.md` | test one pack |
+| **Unlikely solo (highest value)** | **Stratholme** (Living Willey + Galford ~191 / 219, 3 h a day ~138 / 165, mostly Righteous Orbs at ~7.6g; Undead ziggurats + Ramstein ~105 / 134), LBRS (~77), Shaper's Terrace Nanaya loop (~70), DM North to Gordok (~63), Scholomance (~58) | Boss greens and BoE set pieces from real drop tables. Level 57–62 elite casters, no documented prot-warrior solo. Try one pack first, or come back with raid gear (the first raids opened 9 Dec). See `docs/classic-dungeons-real-drops-2026-11-25.md` | test one pack |
 
 Rules: use normal pull-and-kill only. No pathing, leash or ledge tricks; Blizzard confiscated
 gold and suspended players for the Blackmaw Hold farm (Nov 16–17, 2026). Instances are capped
@@ -98,6 +102,7 @@ at 5 per hour, so any run under 12 minutes uses the full cap.
 ### Docs
 | File | What it holds |
 |---|---|
+| `docs/review-fixes-2026-12-16.md` | Full-repo review and its fixes: sales per calendar day (intermittently listed items were overstated up to ~10x), per-craft shuffle maths, gear sales via `taken_qty`, one shared disenchant table, every script on g/h with `--hours-per-day`, Krol'dok down to "maybe". Re-run numbers, and which older docs they change |
 | `docs/disenchant-cross-2026-12-11.md` | Shards vs vendor vs raw coin per soloable farm (`scripts/disenchant_cross.py`, live Horde AH): disenchant 41–50 and 56+ blues, vendor 51–55 (Small Brilliant is cheap). With an enchanter, ZF ~48–63 g/hr rivals Krol'dok (~50); DME rises to ~86–97 ("maybe"); raw coin is only 4–13 g/hr |
 | `docs/farming-gear-2026-11-25.md` | Gear plan for farming at 60 as a solo prot warrior: heal-on-hit and damage-on-block/reflect items, Icy Veins' pre-raid lists adapted for solo farming, buying order, and Horde AH prices for the BoE items, plus a checklist by slot with sources and drop chances (Recovery enchant ~3g in materials, Shield Spike ~9.50g, Valor pieces ~35g for three, Skullflame Shield ~515g, Force Reactive Disk not in the game until Molten Core) |
 | `docs/uldaman-zf-sm-real-drops-2026-11-25.md` | Uldaman, Zul'Farrak, all of SM, Razorfen Downs and Razorfen Kraul at 60 from real Wowhead Forever drop tables: ZF graveyard + pyramid ~39 g/hr (third reliable farm), SM Cathedral ~26, RFD ~24, Uldaman ~23, RFK ~14, Ruins of Lordaeron ~8; all boss blues BoP. Every farm is real-data except City of Dalaran (no Wowhead data) |
@@ -117,7 +122,7 @@ at 5 per hour, so any run under 12 minutes uses the full cap.
 | `docs/kroldok-model-2026-11-23.md` | Krol'dok boss-by-boss expected value, route rules, open questions |
 | `docs/instance-loot-values-2026-11-23.md` | The analysis: BoP check, AH and vendor value per instance, g/hr estimates, ranking, and data still needed |
 | `docs/research-prot-warrior-solo-farms-2026-11-23.md` | The original web-research brief (routes, loot tables, sources, exploit warnings) |
-| `docs/farm-leaderboard-2026-11-23.md` | Demand-capped leaderboard of the whole Horde AH: market gold per day, level-60 materials, markets to avoid, what it changes in the plan. Re-run with `scripts/farm_leaderboard.py` (`--rate "Item=units/h"` for demand-capped g/h) |
+| `docs/farm-leaderboard-2026-11-23.md` | Demand-capped leaderboard of the whole Horde AH (now ranked by max g/h; the doc's g/day figures assumed farming 24 h a day): market gold per day, level-60 materials, markets to avoid, what it changes in the plan. Re-run with `scripts/farm_leaderboard.py` (`--rate "Item=units/h"` for demand-capped g/h) |
 | `docs/shuffle-markets-2026-12-03.md` | Craft → disenchant shuffles: the Reddit Leatherworking shuffle checked (shoulders → Large Radiant still ~30–40s per craft), every shuffle market capped by demand (~90–120g/day in total at a 10% share), Dark Iron smelting, what to verify in game. Re-run with `scripts/shuffle_scan.py` |
 | `docs/farm-log.md` | Measured runs: fill this in after every test session |
 | `addon/KiwiFarm/README.md` | The modified KiwiFarm addon that records test sessions (coin, every item by ID, boss loot vs trash, deaths, combat time, consumables, repairs, each run) and shows live Horde AH g/hr; how to export and price them with `scripts/kiwifarm_report.py` |
@@ -143,11 +148,14 @@ at 5 per hour, so any run under 12 minutes uses the full cap.
 
 ### Repo layout
 ```
-wowapi.py                 API client, one function per endpoint
+wowapi.py                 API client, one function per endpoint, plus the shared conventions
+                          (AH_CUT, SHARE, HOURS_PER_DAY), load_cache() and market() for offline scripts
+disenchant.py             the disenchant table (same as the addon's; tests check they agree)
 scripts/item_report.py    price check any item(s)
 scripts/dungeon_drops.py  price the researched drops for each instance
-scripts/fetch_snapshots.py download every snapshot, the catalog, vendor goods and recipes to data/ (~50 MB, git-ignored)
-scripts/farm_leaderboard.py rank farmable commodities by market gold per day, offline from data/
+scripts/fetch_snapshots.py download every snapshot, the catalog, vendor goods and recipes to data/ (~200 MB, git-ignored)
+scripts/farm_leaderboard.py rank farmable commodities by the most g/h the AH pays (demand-capped), offline from data/
+scripts/disenchant_cross.py disenchant vs vendor vs raw coin per dungeon farm, shards demand-capped (live Horde AH)
 scripts/shuffle_scan.py   craft -> disenchant / sell / vendor profit for every recipe, ranked by g/h (demand-capped), offline from data/
 scripts/dungeon_farm_model.py rough level-60 g/h model for every dungeon farm, ranked by solo viability tier (--reasons)
 scripts/kiwifarm_report.py price a KiwiFarm farm log (SavedVariables or /kfarm export) with Horde AH data; --append, --zones, --csv
@@ -156,6 +164,7 @@ scripts/build_addon.py    pack addon/KiwiFarm into dist/KiwiFarm.zip (--prices r
 addon/KiwiFarm/           KiwiFarm addon source with a per-session, per-run farm log added (install notes inside)
 dist/KiwiFarm.zip         the addon, ready to unzip into Interface/AddOns
 tests/kiwifarm/           out-of-game tests for the addon changes (lua5.1 tests/kiwifarm/run.lua, standalone.lua, tooltip.lua)
+tests/test_python.py      offline Python tests: python3 -m unittest discover -s tests -p 'test_*.py'
 docs/                     dated analyses and research, plus the farm log
 ```
 
@@ -178,14 +187,15 @@ All requests are GET with the key in the `X-API-Key` header. The schema is at
 | `/v1/recipes` | `recipes()` | crafting recipes and their reagents |
 | `/v1/buyouts` | `buyouts()` | the service's study of past buyouts and price jumps |
 
-**Deprecated upstream, will be removed:** `/v1/snapshots/{s}/prices`, `/v1/items/{id}/prices`
-and `/v1/items/{id}/book`. The old function names `snapshot_prices()`, `item_prices()` and
+**Removed upstream** (gone from `/openapi.json` by 2026-12-16): `/v1/snapshots/{s}/prices`,
+`/v1/items/{id}/prices` and `/v1/items/{id}/book`. The old function names `snapshot_prices()`, `item_prices()` and
 `item_book()` still work: they call the new routes (`item_book()` returns Horde listings only).
 
 **Not used:** the `/v1/neutral/...` routes (neutral house). Price checks are Horde only.
 
 **Limits and errors:** 300 requests at once, refilled at 1 a second. HTTP 429 (rate limit) and
-503 (snapshot being replaced) carry a wait time; `wowapi` retries both up to 3 times.
+503 (snapshot being replaced) carry a wait time; `wowapi` retries both up to 3 times. Scripts
+print a one-line error (not a traceback) when the API still fails (`wowapi.cli`).
 
 Row columns: `epoch` (or `item_id`), `min_price`, `qty`, `lots`, `fill_price`,
 `sold_qty`, `gone_qty`, `gone_value`, `new_qty`, `taken_qty`.
@@ -194,8 +204,11 @@ Row columns: `epoch` (or `item_id`), `min_price`, `qty`, `lots`, `fill_price`,
   can't tell which.
 - `sold_qty` counts certain sales out of listings still up; `taken_qty` estimates whole
   listings bought. **Estimated sales = `sold_qty + taken_qty`** (`wowapi.est_sold(row)`).
-  Both are commodity-only, so gear shows sales only through `gone_qty`.
+  `sold_qty` is commodity-only (null for gear); `taken_qty` covers gear too: a listing that
+  vanished counts unless a cheaper identical copy stayed up (`/openapi.json`).
 - The sales columns are null when the previous snapshot is more than 75 minutes older.
+- An item with nothing listed has **no row** in that snapshot. Sales per day must be divided by
+  every hour of the window, not only the hours the item was listed (`wowapi.market()` does).
 
 ### Data quirks
 - `sell_price` in `/v1/items` is the **vendor** price. `purchase_price` is what a vendor
@@ -221,8 +234,19 @@ Row columns: `epoch` (or `item_id`), `min_price`, `qty`, `lots`, `fill_price`,
   shuffles and flips all end in a g/h figure so they can be ranked against each other. For
   anything sold on the AH, cap the hour at what the market actually buys (a share of its daily
   sales), not at how fast you can make it. State the assumptions (cast times, run length).
+- The shared assumptions live in `wowapi.py`: `AH_CUT` 0.95, `SHARE` 10% of an item's daily
+  sales, `HOURS_PER_DAY` 1 (hours a day spent on one activity; a market's daily share is spread
+  over them, so g/h = min(your rate, share x sold/day / hours a day) x net price). Crafts
+  default to **1 minute each**, all-in (`shuffle_scan.py --cast 60`). Change them per run
+  with `--share` and `--hours-per-day` rather than editing numbers in scripts.
+- One disenchant table (`disenchant.py`), one market-stats function (`wowapi.market()`).
+  Use them rather than copying.
+- Run `python3 -m unittest discover -s tests -p 'test_*.py'` after changing a script.
 
 ### Known gaps
+- When the last listings of an item sell out, the next snapshot has no row for it, so those
+  sales are never counted: thin markets are slightly undercounted.
 - The first commit made on the owner's computer (with `score_markets.py`, `buyout_history.py`
-  and the full 2026-11-22 findings) was never pushed. Push it to a separate branch with
+  and the full 2026-11-22 findings) was never pushed; still open on 2026-12-16 (no such branch on
+  GitHub). Push it to a separate branch with
   `git push origin main:original-local`, then merge in what's missing.
