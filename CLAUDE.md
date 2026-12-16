@@ -18,5 +18,10 @@ and ask the user to check it in game or on Wowhead before building on it.
 **Always express value as gold per hour (g/h).** Farms, crafting, shuffles and flips are all
 compared in g/h of the player's time; see Conventions in the README.
 
+**After every KiwiFarm addon update is merged to main,** send the install to the user's "Addon
+Installer" session (it runs on their PC; find it with `list_sessions`) with `send_message`: the repo,
+the merge commit, `addon/KiwiFarm`, the new `## Version`, what changed, and "leave SavedVariables
+untouched". Then tell the user to /reload.
+
 Never commit or print the API key. Commit as `Claude <noreply@anthropic.com>`, SSH-signed, so GitHub
 shows the commit as Verified. Keep personal email addresses and names out of commits and docs.
