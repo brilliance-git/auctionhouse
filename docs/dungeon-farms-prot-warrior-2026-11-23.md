@@ -1,5 +1,7 @@
 # Dungeon farms for a solo Protection Warrior: every instance, re-evaluated (2026-11-23)
 
+> **Update 2026-12-16** (`docs/review-fixes-2026-12-16.md`): Krol'dok is "maybe" after the 2026-12-03 run, and the 9 Dec raid date has passed.
+
 > **Superseded numbers (2026-11-25):** this was the first model, built on estimated drop rates. Every dungeon except City of Dalaran now uses real Wowhead Forever drop tables, and the g/h figures below are out of date. For current numbers see the README's "Current plan" or run `python3 scripts/dungeon_farm_model.py`.
 
 **Question:** of every instance in WoW: Forever today, which is the best solo gold farm for a

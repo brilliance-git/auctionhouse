@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 import wowapi as w
 
-AH_CUT = 0.95
+AH_CUT = w.AH_CUT
 
 
 def main():
@@ -65,4 +65,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    w.cli(main)

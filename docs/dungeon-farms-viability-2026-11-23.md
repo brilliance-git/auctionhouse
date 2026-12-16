@@ -1,5 +1,7 @@
 # Dungeon farms: can a solo Protection Warrior actually clear them? (2026-11-23)
 
+> **Update 2026-12-16** (`docs/review-fixes-2026-12-16.md`): Krol'dok is "maybe", not reliable, until a full clear is logged (the 2026-12-03 run died on trash). Maraudon's Princess loop (~57 g/h) is the best reliable farm. The 9 Dec raid date has passed.
+
 **Question:** `dungeon-farms-prot-warrior-2026-11-23.md` ranks farms by modelled gold per hour,
 as if every one could be cleared solo. Which of them can a solo prot warrior in pre-raid gear
 actually do?

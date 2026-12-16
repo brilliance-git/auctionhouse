@@ -1,11 +1,12 @@
 """Price every drop named in the prot-warrior farm research, grouped by instance.
 
     python3 scripts/dungeon_drops.py            # all instances
-    python3 scripts/dungeon_drops.py Krol Strat # only these groups
+    python3 scripts/dungeon_drops.py Krol Strat # only these groups (RoL ZF RFK SM Krol DME Strat)
 
 "never on AH" for dungeon gear = almost certainly bind-on-pickup (vendor only).
 Checked 2026-11-23: every dungeon boss item looked up on Wowhead was BoP.
 """
+import argparse
 import sys
 from pathlib import Path
 
@@ -50,5 +51,12 @@ def main(groups):
                   f"avg listed {s.get('avg_qty', 0):6.0f}  trend {w.gold(s.get('early'))} → {w.gold(s.get('late'))}")
 
 
+def cli():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("groups", nargs="*", choices=list(DROPS), metavar="GROUP",
+                    help="instance groups to price: " + " ".join(DROPS) + " (default: all)")
+    main(ap.parse_args().groups or list(DROPS))
+
+
 if __name__ == "__main__":
-    main(sys.argv[1:] or list(DROPS))
+    w.cli(cli)

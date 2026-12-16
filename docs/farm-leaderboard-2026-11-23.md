@@ -1,5 +1,7 @@
 # Demand-capped farm leaderboard — 2026-11-23
 
+> **Update 2026-12-16** (`docs/review-fixes-2026-12-16.md`): the leaderboard now ranks by max g/h, and sales per day count every hour (items listed only part of the time were overstated). The "g/day ÷ 240" ceiling below assumed farming 24 h a day; at the new default of 1 h a day it is g/day ÷ 10.
+
 **Question:** which farmable commodities are worth the time, given how much gold the Horde AH
 actually **absorbs per day**? Price alone misleads. A 9g item that sells 50 a day can't
 absorb much farming.

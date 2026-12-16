@@ -6,7 +6,8 @@
 Farms are ranked by solo viability tier (reliable > maybe > unlikely), then by g/h. The
 tiers follow Classic-era mechanics; WoW: Forever's prot rework may change them.
 
-Every number is an ESTIMATE. Nothing has been timed in-game yet (docs/farm-log.md).
+Every number is an ESTIMATE unless docs/farm-log.md has a measured run. One run is logged so far:
+Krol'dok, 2026-12-03, a partial run that died on trash (9.3 g/h; its trash coin matched the model).
 Only Krol'dok's boss value uses real sell prices and drop rates (Wowhead tooltips, see
 docs/kroldok-model-2026-11-23.md).
 
@@ -22,8 +23,8 @@ Boss blues: one BoP blue per boss kill, valued with blue(ilvl):
   Krol'dok's own 8.31g per run is real and never scaled.
 
 AH drops: each farm lists "Item=units/hour". If data/ is cached (scripts/fetch_snapshots.py)
-they are valued live with farm_leaderboard.capped_gph at a 10% market share (units the AH
-can't absorb count at vendor price). Without data/ the dated fallback values below are used.
+they are valued live with farm_leaderboard.capped_gph at a 10% market share, farming
+wowapi.HOURS_PER_DAY (1) hour a day (units the AH can't absorb count at vendor price). Without data/ the dated fallback values below are used.
 """
 import argparse
 import math
@@ -31,14 +32,19 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+import wowapi as w
+
 CAP = 5                       # new instances per hour
 KROL_BLUE = 1.24              # mean real vendor price of a Krol'dok boss blue (g), ilvl ~45.5
 CONSERVATIVE = 1.94 / 3.47    # catalog median at ilvl 60 / anchored curve at ilvl 60 = 0.56
 NON_ELITE = 0.4               # non-elite coin as a share of elite coin (a third to a half)
-SHARE = 0.10
-# Spawn of Hakkar's world-drop BoE greens: ~22% per kill (122 items at 0.2-1% each, Wowhead Forever)
-# x ~1.04g net (median Horde AH min price 1.09g of 163 level 45-54 greens from the same name
-# families, 17-23 Nov 2026; vendor median 0.74g). Rugged/Thick Leather (3% each) ignored.
+SHARE = w.SHARE
+# Spawn of Hakkar per kill: Wingveil Cloak 25% (BoP green, vendor ~0.7g), plus world-drop BoE greens
+# ~22-27% per kill (122 items at 0.2-1% each, Wowhead Forever). The greens are valued at a vendor
+# price of ~0.85g, not their AH price (median Horde AH min price 1.09g, ~1.04g net, of 163 level
+# 45-54 greens from the same name families, 17-23 Nov 2026), to stay conservative.
+# Rugged/Thick Leather (3% each) ignored.
 SPAWN_GREENS = 0.25 * 0.70 + 0.27 * 0.85   # Wingveil Cloak (BoP green, vendor ~0.7g) + world greens at vendor
 
 # Fallback demand-capped g/h per item at the given rate, from
@@ -106,11 +112,11 @@ CLASSIC_BOSSES = {
     "Spawn of Hakkar": (0.48, 52, 0.25 * 0.70 + 0.27 * G55),   # Wingveil Cloak (BoP green) + world greens
     # Lower Blackrock Spire
     "Highlord Omokk": (0.91, 60, 0.34 * G63),
-    "Shadow Hunter Vosh'gajin": (0.70, 59, 0.17 * 27.0 * 0.95 + 0.02 * G63),
+    "Shadow Hunter Vosh'gajin": (0.70, 59, 0.17 * 27.0 * w.AH_CUT + 0.02 * G63),
     "War Master Voone": (0.96, 60, 0.35 * G63),
     "Mother Smolderweb": (0.97, 60, 0.06 * G63 + 0.12 * 0.57),
     "Halycon": (0.91, 60, 0.03 * G63), "Gizrul the Slavener": (0.93, 61, 0.01 * G63),
-    "Quartermaster Zigris": (0.94, 60, 0.11 * 4.85 * 0.95 + 0.05 * G63),
+    "Quartermaster Zigris": (0.94, 60, 0.11 * 4.85 * w.AH_CUT + 0.05 * G63),
     # Blackrock Depths
     "Lord Roccor": (0.99, 54, 0.22 * G55), "Houndmaster Grebmar": (1.07, 53, 0.03 * G55),
     "High Interrogator Gerstahn": (1.03, 53, 0.04 * G55),
@@ -118,12 +124,12 @@ CLASSIC_BOSSES = {
     "Pyromancer Loregrain": (1.03, 53, 0.21 * G55),
     # Stratholme Living
     "Malor the Zealous": (0.96, 60, 0.07 * G63), "Cannon Master Willey": (1.79, 61, 0.06 * G63),
-    "Archivist Galford": (0.76, 61, 0.19 * 25.55 * 0.95 + 0.86 * G63),
+    "Archivist Galford": (0.76, 61, 0.19 * 25.55 * w.AH_CUT + 0.86 * G63),
     "The Unforgiven": (0.90, 57, 0.85 * G63), "Timmy the Cruel": (0.93, 60, 0.89 * G63),
     # Stratholme Undead
     "Magistrate Barthilas": (0.87, 59, 1.75 * G63), "Baroness Anastari": (1.25, 60, 1.81 * G63),
     "Nerub'enkan": (1.29, 60, 0.90 * G63), "Maleki the Pallid": (1.41, 61, 0.96 * G63),
-    "Ramstein the Gorger": (0.70, 61, 0.15 * 45.0 * 0.95 + 2.44 * G63),
+    "Ramstein the Gorger": (0.70, 61, 0.15 * 45.0 * w.AH_CUT + 2.44 * G63),
     # Scholomance
     "Rattlegore": (1.05, 61, 0.09 * G63), "Jandice Barov": (0.92, 61, 1.76 * G63),
     "Ras Frostwhisper": (1.86, 61, 1.84 * G63),
@@ -175,14 +181,14 @@ CLASSIC_BOSSES = {
     # Quest items (Highly Toxic Strain, Abominable Head, Head of the Baron) not counted. Rath'mael's
     # Blueprint: Fermenter 7% sells for ~6.6g on the AH (x0.95).
     "The Abandoned": (1.00, 22, 0), "Viktor the Vile": (1.00, 22, 0), "Bjork": (1.00, 21, 0),
-    "Rath'mael": (0.99, 24, 0.07 * 6.57 * 0.95), "Witherfang": (0.92, 20, 0), "The Baron": (0.92, 20, 0),
+    "Rath'mael": (0.99, 24, 0.07 * 6.57 * w.AH_CUT), "Witherfang": (0.92, 20, 0), "The Baron": (0.92, 20, 0),
 }
 FOREVER_BOSSES.update(CLASSIC_BOSSES)
 # LBRS Firebrand Pyromancer (trash): Pattern: Robe of the Archmage 19% (vendor 1.50g; ~26g on the AH but
 # ~15 listed), Magister's Bindings 3% (BoE 6.4g), Cord of Elements 2% (BoE 13.5g) -> ~0.73g per kill.
-PYRO = 0.19 * 1.50 + 0.03 * 6.39 * 0.95 + 0.02 * 13.51 * 0.95
+PYRO = 0.19 * 1.50 + 0.03 * 6.39 * w.AH_CUT + 0.02 * 13.51 * w.AH_CUT
 # Krol'dok boss value per run: real Wowhead sell prices; Campfire updated 4.54% -> 4.3%.
-KROL_REAL_BOSS = 8.31 - (0.0454 - 0.043) * 27 * 0.95
+KROL_REAL_BOSS = 8.31 - (0.0454 - 0.043) * 27 * w.AH_CUT
 
 
 def blue(ilvl, scale):
@@ -216,7 +222,7 @@ FARMS = [
       "Orbs ~3.2/run (Galford 84%, trash ~9.5%), mostly at the 2g vendor price; casters; "
       "no proven prot solo", ah=(("Righteous Orb", 16), ("Runecloth", 40))),
     F("Krol'dok Stronghold at 60", 6, None, 40, 44, 11, "medium", "verified",
-      "Out-levelled by 15+, trivial mobs", real_boss=KROL_REAL_BOSS,
+      "Out-levelled by 15+, but the logged run (2026-12-03) died on a 6-mob pack", real_boss=KROL_REAL_BOSS,
       ah=(("Thick Leather", 5), ("Heavy Leather", 5), ("Red Wolf Meat", 5))),
     F("Shaper's Terrace (4 bosses, teleport exit)", 4, 62, 20, 59, 12, "low", "assumed",
       "10-11 encounters; mount inside; + ~5.8 g/h Thorium only with Mining"),
@@ -295,7 +301,9 @@ TIERS = {
     "Razorfen Kraul at 60 (full)": ("reliable", "Mobs 29-38"),
     "City of Dalaran at 60 (full)": ("reliable", "Mobs ~28-33"),
     "Ruins of Lordaeron at 60 (full)": ("reliable", "Mobs 15-20"),
-    "Krol'dok Stronghold at 60": ("reliable", "Elites 42-45 (gap 15+)"),
+    "Krol'dok Stronghold at 60": ("maybe", "Elites 42-45 (gap 15+), but the only logged run "
+        "(docs/farm-log.md, 2026-12-03) died on a 6-mob trash pack with ranged mobs; "
+        "back to reliable after a logged full clear"),
     "Zul'Farrak at 60 (graveyard + 4 bosses)": ("reliable", "Elites 43-48 (gap 12+)"),
     "Uldaman at 60 (6 bosses)": ("reliable", "Elites 41-47"),
     "Maraudon (Princess run)": ("reliable", "Elites 44-52 (gap 8-16); Princess hits hard"),
@@ -518,25 +526,28 @@ def tier(f):
     return t if t else (auto_tier(PLAYER_LEVEL, f["mob"], f["elite"]), "level-gap rule")
 
 
-def ah_values():
+def ah_values(hours_per_day=w.HOURS_PER_DAY):
     """{(item, rate): g/h}, live from data/ when cached, else FALLBACK."""
     wanted = {pair for f in FARMS for pair in f["ah"]}
     if not (ROOT / "data" / "snapshots").exists():
         out = {}
         for item, rate in wanted:
             known = [(r, g) for (i, r), g in FALLBACK.items() if i == item]
-            out[(item, rate)] = FALLBACK.get((item, rate)) or (
+            fb = FALLBACK.get((item, rate))
+            out[(item, rate)] = fb if fb is not None else (
                 known[0][1] / known[0][0] * rate if known else 0.0)   # linear, ignores the cap
-        return out, "fallback values from 2026-11-23 (scaled linearly for other rates)"
+        return out, ("fallback values from 2026-11-23, capped for farming 24 h a day (scaled "
+                     "linearly for other rates); cache data/ for live values")
     sys.path.insert(0, str(ROOT / "scripts"))
     import farm_leaderboard as fl
-    table, _, _ = fl.build(argparse.Namespace(include_crafted=False))
+    table, _, _ = fl.build(argparse.Namespace(include_crafted=False, share=SHARE,
+                                              hours_per_day=hours_per_day))
     by_name = {s["name"].lower(): s for s in table}
     out = {}
     for item, rate in wanted:
         s = by_name.get(item.lower())
-        out[(item, rate)] = fl.capped_gph(s, rate, SHARE)[0] if s else FALLBACK.get((item, rate), 0.0)
-    return out, "live from data/"
+        out[(item, rate)] = fl.capped_gph(s, rate, SHARE, hours_per_day)[0] if s else FALLBACK.get((item, rate), 0.0)
+    return out, f"live from data/ ({SHARE:.0%} share, farming {hours_per_day:g} h a day)"
 
 
 def evaluate(f, scale, ah):
@@ -555,8 +566,10 @@ def evaluate(f, scale, ah):
 def main():
     ap = argparse.ArgumentParser(description="Level-60 solo Protection Warrior dungeon farm ranking")
     ap.add_argument("--reasons", action="store_true", help="print the viability reason per farm")
+    ap.add_argument("--hours-per-day", type=float, default=w.HOURS_PER_DAY,
+                    help=f"hours a day you farm (default {w.HOURS_PER_DAY:g}); caps the AH drops")
     a = ap.parse_args()
-    ah, src = ah_values()
+    ah, src = ah_values(a.hours_per_day)
     print(f"AH drops: {src}. Conservative = blues at catalog median (x{CONSERVATIVE:.2f}); "
           "Krol'dok's real boss value is never scaled.")
     rows = sorted(FARMS, key=lambda f: (TIER_ORDER[tier(f)[0]], -evaluate(f, CONSERVATIVE, ah)["total"]))
@@ -577,4 +590,4 @@ def main():
             print(f"{'':9}   why: {why}")
 
 if __name__ == "__main__":
-    main()
+    w.cli(main)

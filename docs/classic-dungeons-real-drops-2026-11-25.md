@@ -1,5 +1,7 @@
 # Five Classic dungeons re-modelled with real Wowhead Forever drop tables (2026-11-25)
 
+> **Update 2026-12-16** (`docs/review-fixes-2026-12-16.md`): Krol'dok is "maybe" after the 2026-12-03 run; AH drops are now capped for 1 h a day, which lifts the Strat orb loop to ~191 g/h conservative (~138 at 3 h a day). The 9 Dec raid date has passed.
+
 > **Update (2026-11-25):** later docs replaced this one's estimates for the other dungeons. Dire Maul East is ~56 / 86 g/h from real drop tables (`dire-maul-maraudon-real-drops-2026-11-25.md`), and Maraudon, Uldaman, ZF, SM, RFD, RFK and Ruins of Lordaeron are real too (`uldaman-zf-sm-real-drops-2026-11-25.md`). Only City of Dalaran is still estimated, because Wowhead has no data for it. The DME figures below (~40) are as first written.
 
 **Input:** `docs/wowhead-drops-classic-2026-11-25.md`, collected from wowhead.com/forever NPC
