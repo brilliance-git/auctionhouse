@@ -32,6 +32,7 @@ def summarize(item_id):
         "early": st.median(mp[:third]) if mp else None,
         "late": st.median(mp[-third:]) if mp else None,
         "avg_qty": st.mean(r["qty"] or 0 for r in rows),
+        "qty": st.median(r["qty"] or 0 for r in rows), "lots": st.median(r["lots"] or 0 for r in rows),
         # estimated sales = sold_qty + taken_qty (commodities and gear), per calendar day
         "sold_d": sum(w.est_sold(r) for r in rows) / days, "gone_d": tot("gone_qty") / days,
         "new_d": tot("new_qty") / days,
@@ -54,11 +55,13 @@ def main(names):
             print(f"  min-price median {w.gold(s['median'])}  last {w.gold(s['last'])}  "
                   f"early→late {w.gold(s['early'])} → {w.gold(s['late'])}")
             print(f"  AH net after 5% cut {w.gold(s['last'] * w.AH_CUT)}  vs vendor {w.gold(v['sell_price'])}")
-            posts = w.posts_per_sale(s)
-            lost = w.lost_deposit(v["sell_price"], posts)
-            print(f"  2-hour deposit {w.gold(w.DEPOSIT_2H * (v['sell_price'] or 0))} per unit, refunded on sale; "
-                  f"~{posts:.1f} postings per sale -> ~{w.gold(lost)} lost per sale, "
-                  f"so a sale really pays ~{w.gold(s['last'] * w.AH_CUT - lost)}")
+            c = w.sell_costs(s["last"], v["sell_price"], s)
+            print(f"  sells on ~{c['chance']:.0%} of 2-hour postings (~{c['posts']:.1f} postings, ~{c['hours']:.0f} h "
+                  f"listed per sale). 2-hour deposit {w.gold(w.DEPOSIT_2H * (v['sell_price'] or 0))} a unit, "
+                  f"refunded on sale.")
+            print(f"  a sale really pays ~{w.gold(s['last'] - c['cut'] - c['deposit'] - c['time'])}: "
+                  f"cut {w.gold(c['cut'])}, lost deposits {w.gold(c['deposit'])}, reposting time {w.gold(c['time'])} "
+                  f"({w.REPOST_SECS:g} s a repost at {w.TIME_GPH:g} g/h)")
             print(f"  listed in {s['listed']}/{s['snaps']} snapshots, avg qty {s['avg_qty']:.0f}, "
                   f"per day: est. sold {s['sold_d']:.1f}, gone {s['gone_d']:.0f}, new {s['new_d']:.0f}")
             now = w.item_listings(iid).get("listings") or []

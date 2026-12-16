@@ -34,8 +34,8 @@ python3 scripts/shuffle_scan.py --profession Leatherworking       # recipes that
 - the vendor price;
 - the median AH price, the latest price, and the trend from the first third of the history
   to the last third;
-- what the AH pays after the 5% cut, the 2-hour deposit, and the deposits likely lost on
-  postings that expire before one sells;
+- how likely a 2-hour posting is to sell, and what a sale really pays after the 5% cut, the
+  deposits lost on postings that expire, and the time to repost them;
 - how many are usually listed, and how many are posted, leave the AH or sell per day
   (estimated sales = `sold_qty + taken_qty`, per calendar day);
 - what is listed right now, and the cheapest listing.
@@ -220,6 +220,11 @@ Row columns: `epoch` (or `item_id`), `min_price`, `qty`, `lots`, `fill_price`,
   / units sold in that market (`wowapi.ah_net`). The repo always assumes 2-hour postings.
   Disenchant materials (1c vendor price) cost ~nothing to post; gear with a high vendor price can
   lose a few silver to a few gold per sale.
+- **Selling speed** (`wowapi.sell_costs`): the history gives each item's chance that a 2-hour
+  posting sells (units sold / units posted) and so its postings per sale and hours listed. Each
+  repost costs your time: `REPOST_SECS` 10 s at `TIME_GPH` 50 g/h (`--repost-secs`, `--time-gph`),
+  shared over the usual listing size. Every AH value in the scripts and the addon is after the cut,
+  lost deposits and this time, so slow sellers rank lower and sell-vs-disenchant weighs speed.
 - AH cut is 5%, and listing also costs a deposit. All prices here are the Horde AH; the
   neutral AH (Booty Bay etc.) is a separate, thinner market that this repo ignores.
 - History starts 17 Nov 2026. Forever launched on 4 Nov, so prices are still settling: re-check

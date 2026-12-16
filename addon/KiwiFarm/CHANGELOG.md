@@ -3,7 +3,8 @@
 ## 2.26-ah12 (2026-12-16, modified copy for the auctionhouse repo)
 
 - The "sell on AH" value now subtracts the 2-hour deposits you'd expect to lose. On Forever a posting costs 5% of the item's vendor price and the deposit comes back when it sells (confirmed from an in-game sale mail), so only postings that expire cost anything: deposit x (postings per sale - 1). Postings per sale come from the new `KiwiFarmPosts` table in Prices.lua (units posted / units sold on the Horde AH). Gear with a high vendor price pays the most; disenchant materials (1c vendor price) pay ~0, so disenchanting saves you those deposits. The verdict colour uses the net value.
-- `/kfarm de check` shows the deposit taken off ("after N lost in 2-hour deposits").
+- **Selling speed weighs on the verdict.** From the Horde AH history in Prices.lua, each item's chance that a 2-hour posting sells (`KiwiFarmPosts` = 1 / that chance) and its usual listing size (`KiwiFarmLot`). Every expected repost costs your time: 10 s a repost (`/kfarm de repost <seconds>`) at 50 g/h (`/kfarm de gph <gold>`), shared over the listing size. It comes off the item's AH value and off each disenchant material's price, so a slow-selling item can lose to disenchanting into fast-selling materials.
+- `/kfarm de check` shows what was taken off and the sell chance ("after N lost deposits and M reposting time (sells on X% of 2-hour postings)"); `/kfarm de source` with no argument also prints the speed settings.
 
 ## 2.26-ah11 (2026-12-16, modified copy for the auctionhouse repo)
 

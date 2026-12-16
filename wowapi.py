@@ -287,6 +287,13 @@ def market(snaps, ids=None):
     return out
 
 
+# Selling speed (estimates, change per run): seconds of your time to repost one expired listing
+# (mailbox + post), and what an hour of your time is worth elsewhere (near the best reliable farm).
+# The first posting is part of the activity's own time (a craft's minute, a farm's hour).
+REPOST_SECS = 10.0
+TIME_GPH = 50.0
+
+
 def posts_per_sale(m):
     """Estimated 2-hour postings per unit sold: units posted per day / units sold per day in the
     market (all sellers, every duration; an estimate), between 1 and MAX_POSTS."""
@@ -303,9 +310,34 @@ def lost_deposit(vendor_unit, posts):
     return DEPOSIT_2H * (vendor_unit or 0) * (posts - 1)
 
 
-def ah_net(price, vendor_unit, m):
-    """What one unit sold on the AH really pays: price after the 5% cut, minus lost deposits."""
-    return price * AH_CUT - lost_deposit(vendor_unit, posts_per_sale(m))
+def sell_chance(m):
+    """Historical chance that one 2-hour posting sells: units sold / units posted (0-1)."""
+    return 1 / posts_per_sale(m)
+
+
+def units_per_listing(m):
+    """Typical listing size in that market (median qty / median lots), at least 1."""
+    if not m or not m.get("lots"):
+        return 1.0
+    return max((m.get("qty") or 0) / m["lots"], 1.0)
+
+
+def sell_costs(price, vendor_unit, m, repost_secs=None, time_gph=None):
+    """Costs per unit sold on the AH (copper): the 5% cut, deposits lost on expired 2-hour postings,
+    and the time spent reposting them (repost_secs at time_gph, shared over the listing's units).
+    Also the historical sell chance per posting, postings per sale and hours to sell."""
+    secs = REPOST_SECS if repost_secs is None else repost_secs
+    gph = TIME_GPH if time_gph is None else time_gph
+    posts = posts_per_sale(m)
+    return {"cut": price * (1 - AH_CUT), "deposit": lost_deposit(vendor_unit, posts),
+            "time": (posts - 1) * secs / 3600 * gph * 10000 / units_per_listing(m),
+            "posts": posts, "chance": 1 / posts, "hours": posts * 2}
+
+
+def ah_net(price, vendor_unit, m, repost_secs=None, time_gph=None):
+    """What one unit sold on the AH really pays: price minus the cut, lost deposits and reposting time."""
+    c = sell_costs(price, vendor_unit, m, repost_secs, time_gph)
+    return price - c["cut"] - c["deposit"] - c["time"]
 
 
 def cli(main, *args):

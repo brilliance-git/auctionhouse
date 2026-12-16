@@ -25,7 +25,9 @@ Per item, over the whole history:
   net        value after the 5% AH cut
   posts      2-hour postings per sale = units posted / units sold per day (an estimate)
   fee net    net minus the 2-hour deposits lost on expired postings (Forever: 5% of the vendor
-             price per posting, refunded on sale): what a unit you sell really pays
+             price per posting, refunded on sale) and the time to repost them (--repost-secs at
+             --time-gph, per listing): what a unit you sell really pays (wowapi.ah_net)
+  sell%      historical chance one 2-hour posting sells = units sold / units posted
   sold/day   estimated units sold = sold_qty + taken_qty (wowapi.est_sold), summed over every
              diffed snapshot and divided by all the hours they cover, including hours the item
              wasn't listed (wowapi.market)
@@ -147,7 +149,8 @@ def build(args):
                  sub=v.get("item_subclass"), vendor=v.get("sell_price") or 0, tag=tag)
         s["net"] = s["value"] * CUT
         s["posts"] = w.posts_per_sale(s)
-        s["fee_net"] = s["net"] - w.lost_deposit(s["vendor"], s["posts"])
+        s["fee_net"] = w.ah_net(s["value"], s["vendor"], s)
+        s["sell_chance"] = 1 / s["posts"]
         s["gday"] = s["net"] * s["sold_d"] / 10000
         s["gday_sure"] = s["net"] * s["sure_d"] / 10000
         s["max_gph"] = max(s["fee_net"], s["vendor"]) * s["sold_d"] / 10000 * share / hpd
@@ -201,7 +204,12 @@ def main():
     ap.add_argument("--avoid", action="store_true", help="list only oversupplied or falling markets")
     ap.add_argument("--include-crafted", action="store_true", help="also show crafted-only goods")
     ap.add_argument("--tsv", action="store_true", help="print every matching item as tab-separated values")
+    ap.add_argument("--repost-secs", type=float, default=w.REPOST_SECS,
+                    help=f"seconds of your time per repost of an expired listing (default {w.REPOST_SECS:g})")
+    ap.add_argument("--time-gph", type=float, default=w.TIME_GPH,
+                    help=f"what an hour of your time is worth, g/h (default {w.TIME_GPH:g})")
     args = ap.parse_args()
+    w.REPOST_SECS, w.TIME_GPH = args.repost_secs, args.time_gph
 
     table, epochs, base = build(args)
     rows = [s for s in table
@@ -214,7 +222,7 @@ def main():
     rows.sort(key=lambda s: -s["max_gph"])
 
     if args.tsv:
-        keys = ["id", "name", "level", "cls", "sub", "min", "fill", "value", "net", "vendor", "posts", "fee_net", "sold_d",
+        keys = ["id", "name", "level", "cls", "sub", "min", "fill", "value", "net", "vendor", "posts", "sell_chance", "fee_net", "sold_d",
                 "sure_d", "gday", "gday_sure", "max_gph", "qty", "lots", "new_d", "gone_d", "trend", "hours", "listed_share"]
         print("\t".join(keys + ["flags"]))
         for s in rows:

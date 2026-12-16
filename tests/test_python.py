@@ -66,7 +66,17 @@ class Deposits(unittest.TestCase):
 
     def test_ah_net(self):
         m = {"new_d": 30, "sold_d": 10}                               # 3 postings per sale
-        self.assertAlmostEqual(w.ah_net(10000, 2000, m), 9500 - 2 * 100)
+        self.assertAlmostEqual(w.ah_net(10000, 2000, m, repost_secs=0), 9500 - 2 * 100)
+
+    def test_speed(self):
+        m = {"new_d": 30, "sold_d": 10, "qty": 40, "lots": 2}            # 3 postings, 20 a listing
+        c = w.sell_costs(10000, 0, m, repost_secs=36, time_gph=100)
+        self.assertAlmostEqual(c["chance"], 1 / 3)
+        self.assertAlmostEqual(c["hours"], 6)
+        # 2 reposts x 36 s = 0.02 h x 100 g/h = 2g per listing, shared by 20 units
+        self.assertAlmostEqual(c["time"], 2 * 36 / 3600 * 100 * 10000 / 20)
+        fast = w.sell_costs(10000, 0, {"new_d": 10, "sold_d": 10}, repost_secs=36, time_gph=100)
+        self.assertEqual(fast["time"], 0)                                 # sells first time: no cost
 
 
 class Market(unittest.TestCase):

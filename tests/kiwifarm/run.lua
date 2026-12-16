@@ -286,9 +286,24 @@ do
   local before = check()
   local ahBefore = tonumber(strmatch(before, "AH (%d+) %(copper%)"))
   KiwiFarmPosts = { [900003] = 3.0 }
+  check("de repost 0")
   s = check()
+  assert(ahBefore and s:find("AH "..(ahBefore - 10).." (copper), after 10 lost deposits and 0 reposting time (sells on 33% of 2-hour postings)", 1, true), "deposit: "..s)
+  -- reposting time: 2 reposts x 10 s at 50 g/h = 2778c
+  check("de repost 10")
+  s = check()
+  assert(s:find("AH "..(ahBefore - 10 - 2778).." (copper), after 10 lost deposits and 2778 reposting time", 1, true), "repost time: "..s)
+  check("de gph 100")
+  assert(check():find("and 5556 reposting time", 1, true), "your time at 100 g/h")
+  check("de gph 50")
+  -- a slow-selling material is worth less in the disenchant value: Large Radiant Shard (the ilvl 50
+  -- blue's result), 2 postings
+  -- per sale in stacks of 1 -> 1 repost x 10 s at 50 g/h = 1389c off each shard
+  local deBefore = tonumber(strmatch(before, "DE ~(%d+)"))
+  KiwiFarmPosts = { [11178] = 2.0 }
+  local deAfter = tonumber(strmatch(check(), "DE ~(%d+)"))
+  assert(deBefore and deAfter and deAfter < deBefore, "slow material lowers DE: "..tostring(deBefore).." -> "..tostring(deAfter))
   KiwiFarmPosts = nil
-  assert(ahBefore and s:find("AH "..(ahBefore - 10).." (copper), after 10 lost in 2-hour deposits", 1, true), "deposit: "..s)
   KiwiFarmPosts = { [900003] = 1.0 }
   assert(check():find("AH "..ahBefore.." (copper) ->", 1, true), "one posting per sale: no deposit lost")
   KiwiFarmPosts = nil
