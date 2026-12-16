@@ -215,6 +215,10 @@ Row columns: `epoch` (or `item_id`), `min_price`, `qty`, `lots`, `fill_price`,
   changes.
 - Label every number with where it came from: AH data (with date), Wowhead, a guide, or
   measured in-game.
+- **Everything is compared in gold per hour (g/h) of the player's time.** Farms, crafting,
+  shuffles and flips all end in a g/h figure so they can be ranked against each other. For
+  anything sold on the AH, cap the hour at what the market actually buys (a share of its daily
+  sales), not at how fast you can make it. State the assumptions (cast times, run length).
 
 ### Known gaps
 - The first commit made on the owner's computer (with `score_markets.py`, `buyout_history.py`

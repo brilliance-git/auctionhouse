@@ -16,7 +16,8 @@ and AH. Horde AH only.
 
 Columns:
   cost / value / profit   per craft
-  g/h                     profit x crafts per hour you can actually sell. Crafts per hour =
+  g/h                     THE ranking number: gold per hour of crafting, for one hour a day.
+                          It is profit x crafts per hour you can actually sell. Crafts per hour =
                           3600 / (--cast + --de-cast for the disenchant exit), capped for the AH
                           and disenchant exits at --share (default 10%) of what that market sells
                           per day. The API has no cast times: --cast defaults to 5 s, --de-cast

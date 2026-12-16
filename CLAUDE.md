@@ -10,5 +10,8 @@ Read `README.md` first. It has three parts:
    research. Add measured runs to `docs/farm-log.md`.
 3. **General.** API reference, data quirks, security and conventions.
 
+**Always express value as gold per hour (g/h).** Farms, crafting, shuffles and flips are all
+compared in g/h of the player's time; see Conventions in the README.
+
 Never commit or print the API key. Commit as `Claude <noreply@anthropic.com>`, SSH-signed, so GitHub
 shows the commit as Verified. Keep personal email addresses and names out of commits and docs.
