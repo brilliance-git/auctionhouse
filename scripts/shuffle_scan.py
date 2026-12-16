@@ -1,188 +1,295 @@
-"""Shuffle scan: which recipes turn AH materials into more gold than they cost?
+"""Shuffle scanner: craft -> disenchant (or sell, or vendor) for every recipe, priced on the Horde AH.
 
-    python3 scripts/shuffle_scan.py                     # every profession, top 15 per exit
-    python3 scripts/shuffle_scan.py --prof Leatherworking --prof Blacksmithing
-    python3 scripts/shuffle_scan.py --cast 3 --batch 50 --top 30
-    python3 scripts/shuffle_scan.py --include-sod       # also Season of Discovery recipes
+    python3 scripts/fetch_snapshots.py             # first: cache snapshots, catalog, recipes
+    python3 scripts/shuffle_scan.py                # top 30 by gold per hour (g/h)
+    python3 scripts/shuffle_scan.py --route de     # only craft -> disenchant
+    python3 scripts/shuffle_scan.py --route vendor # craft -> vendor flips (no demand cap)
+    python3 scripts/shuffle_scan.py --profession Leatherworking --top 50
+    python3 scripts/shuffle_scan.py --item "Mender's Leather Shoulders"   # show the breakdown
 
-Each recipe's output is valued at the best of three exits:
-  disenchant  expected value of the mats (Classic disenchant table, see DE below), after the 5% cut
-  vendor      the item's vendor price
-  AH          the item's own AH price after the 5% cut (only if it sold >= --min-sold a day)
+Works offline from data/. Horde AH only.
 
-Prices: the median of each item's lowest AH price over the last --hours snapshots (default 24,
-so one spike doesn't count). Reagents a vendor sells without limit use the cheaper of vendor
-and AH. Horde AH only.
+Prices: median fill_price over the last --hours snapshots (default 72), the realistic price
+when buying or selling volume. Reagents a vendor sells cost the vendor price. An intermediate
+(bar, bolt, cured hide...) costs the cheaper of its AH price and its own recipe, two levels deep.
+Reagents with no AH price and no recipe (BoP raid mats, quest items) make the recipe "unpriced".
 
-Columns:
-  cost / value / profit   per craft
-  g/h                     THE ranking number: gold per hour of crafting, for one hour a day.
-                          It is profit x crafts per hour you can actually sell. Crafts per hour =
-                          3600 / (--cast + --de-cast for the disenchant exit), capped for the AH
-                          and disenchant exits at --share (default 10%) of what that market sells
-                          per day. The API has no cast times: --cast defaults to 5 s, --de-cast
-                          to 3 s; set them from your tooltips. Buying and selling time is not counted.
-  depth                   how many crafts the reagents listed right now cover (thinnest reagent)
-  seen                    "yes" if the crafted item was listed in the window; "?" if not, which
-                          can mean a BoP item, a vendor-only exit, or a recipe not in the game.
-                          Check the pattern exists before you buy anything.
+Routes, per craft (the best one is chosen):
+  de      expected disenchant mats x their price after the 5% cut. Uses the Classic disenchant
+          table by quality, item level and armor/weapon (not exposed by the API; game knowledge).
+          Blue gear gives one shard; green gives dust/essence/shard at 75/20/5% (weapons swap
+          dust and essence); epics give 2-4 shards or a Nexus Crystal.
+  ah      the crafted item's own AH price after the cut, when it trades (BoE only, obviously).
+  vendor  the crafted item's vendor price. No demand cap, but check the margin.
 
-Left out by default:
-  - Season of Discovery recipes (category "SEASON OF DISCOVERY" in /v1/recipes): the API lists
-    them, but they are not on Forever.
-  - Cooldown crafts (Mooncloth, transmutes, ...) are shown in their own list, since you can make
-    only one per cooldown.
-The disenchant table is Classic's; Forever may differ. Check a few real disenchants first.
+Demand cap: crafts per day = min over output mats (and over AH reagents) of
+sold/day x share / units per craft, share = 10% by default (--share). profit/day = profit x cap.
+
+Gold per hour (the ranking, as for every value in this repo): one hour of crafting a day,
+  g/h = profit x min(crafts per hour, crafts per day cap)
+  crafts per hour = 3600 / (--cast, plus --de-cast for the de route); defaults 5 s and 3 s.
+The API has no cast times: set them from your tooltips. Buying and posting time isn't counted.
+Vendor sales have no output cap; only the reagent supply caps them.
+
+Left out by default: Season of Discovery recipes (category "SEASON OF DISCOVERY" in
+/v1/recipes; probably not in Forever, --include-sod), cooldown crafts (transmutes and
+Mooncloth, --include-cooldowns; never used as cheap intermediates), and selling crafted gear on
+the AH (--gear-ah), because gear prices are asking prices and its sales can't be seen.
+Routes with no demand cap (vendor) are capped at --max-crafts per day (default 100) for ranking.
+
+Not modelled: buying the recipe, skill to craft it, the Enchanting skill needed to disenchant,
+cooldowns (tanning rack etc.), crafting procs, and deposits.
 """
 import argparse
+import json
 import statistics as st
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
 import wowapi as w
 
-# (ilvl_lo, ilvl_hi, dust, avg dust, essence, avg essence, shard). Greens: armor 75% dust /
-# 20% essence / 5% shard, weapons 20% / 75% / 5%. Blues: one shard.
-DE = [
-    (5, 15, "Strange Dust", 1.5, "Lesser Magic Essence", 1.5, "Small Glimmering Shard"),
-    (16, 20, "Strange Dust", 2.5, "Greater Magic Essence", 1.5, "Small Glimmering Shard"),
-    (21, 25, "Strange Dust", 5, "Lesser Astral Essence", 1.5, "Small Glimmering Shard"),
-    (26, 30, "Soul Dust", 1.5, "Greater Astral Essence", 1.5, "Large Glimmering Shard"),
-    (31, 35, "Soul Dust", 3.5, "Lesser Mystic Essence", 1.5, "Small Glowing Shard"),
-    (36, 40, "Vision Dust", 1.5, "Greater Mystic Essence", 1.5, "Large Glowing Shard"),
-    (41, 45, "Vision Dust", 3.5, "Lesser Nether Essence", 1.5, "Small Radiant Shard"),
-    (46, 50, "Dream Dust", 1.5, "Greater Nether Essence", 1.5, "Large Radiant Shard"),
-    (51, 55, "Dream Dust", 3.5, "Lesser Eternal Essence", 1.5, "Small Brilliant Shard"),
-    (56, 60, "Illusion Dust", 1.5, "Greater Eternal Essence", 1.5, "Large Brilliant Shard"),
-    (61, 65, "Illusion Dust", 3.5, "Greater Eternal Essence", 2.5, "Large Brilliant Shard"),
+DATA = ROOT / "data"
+CUT = 0.95
+NO_DE = {"Shirt", "Tabard", "Non-equippable", "Relic"}
+SOD = "SEASON OF DISCOVERY"
+
+
+def is_cooldown(r):
+    return "Transmut" in r["category"] or r["name"] == "Mooncloth"
+
+
+def allowed(r, args):
+    return (args.include_sod or r["category"] != SOD) and (args.include_cooldowns or not is_cooldown(r))
+
+# Classic disenchant table. (lo, hi): list of (mat, chance, avg qty). Armor greens; weapons swap
+# the dust and essence chances.
+GREEN = [
+    ((5, 15), [("Strange Dust", .80, 1.5), ("Lesser Magic Essence", .20, 1.5)]),
+    ((16, 20), [("Strange Dust", .75, 2.5), ("Greater Magic Essence", .20, 1.5), ("Small Glimmering Shard", .05, 1)]),
+    ((21, 25), [("Strange Dust", .75, 5), ("Lesser Astral Essence", .15, 1.5), ("Small Glimmering Shard", .10, 1)]),
+    ((26, 30), [("Soul Dust", .75, 1.5), ("Greater Astral Essence", .20, 1.5), ("Large Glimmering Shard", .05, 1)]),
+    ((31, 35), [("Soul Dust", .75, 3.5), ("Lesser Mystic Essence", .20, 1.5), ("Small Glowing Shard", .05, 1)]),
+    ((36, 40), [("Vision Dust", .75, 1.5), ("Greater Mystic Essence", .20, 1.5), ("Large Glowing Shard", .05, 1)]),
+    ((41, 45), [("Vision Dust", .75, 3.5), ("Lesser Nether Essence", .20, 1.5), ("Small Radiant Shard", .05, 1)]),
+    ((46, 50), [("Dream Dust", .75, 1.5), ("Greater Nether Essence", .20, 1.5), ("Large Radiant Shard", .05, 1)]),
+    ((51, 55), [("Dream Dust", .75, 3.5), ("Lesser Eternal Essence", .20, 1.5), ("Small Brilliant Shard", .05, 1)]),
+    ((56, 60), [("Illusion Dust", .75, 1.5), ("Greater Eternal Essence", .20, 1.5), ("Large Brilliant Shard", .05, 1)]),
+    ((61, 65), [("Illusion Dust", .75, 3.5), ("Greater Eternal Essence", .20, 2.5), ("Large Brilliant Shard", .05, 1)]),
 ]
-COOLDOWN = ("Mooncloth", "Transmute:", "Refined Deeprock Salt", "Cured Rugged Hide")
+BLUE = [((11, 25), "Small Glimmering Shard"), ((26, 30), "Large Glimmering Shard"),
+        ((31, 35), "Small Glowing Shard"), ((36, 40), "Large Glowing Shard"),
+        ((41, 45), "Small Radiant Shard"), ((46, 50), "Large Radiant Shard"),
+        ((51, 55), "Small Brilliant Shard"), ((56, 65), "Large Brilliant Shard")]
+EPIC = [((40, 45), [("Small Radiant Shard", 1, 3)]), ((46, 50), [("Large Radiant Shard", 1, 3)]),
+        ((51, 55), [("Small Brilliant Shard", 1, 3)]), ((56, 60), [("Nexus Crystal", 1, 1)]),
+        ((61, 80), [("Nexus Crystal", 1, 1.5)])]
+
+
+def de_table(quality, level, weapon):
+    """[(mat name, expected units per disenchant)] or None if not disenchantable."""
+    def pick(table):
+        for (lo, hi), v in table:
+            if lo <= level <= hi:
+                return v
+    if quality == "Uncommon":
+        rows = pick(GREEN)
+        if not rows:
+            return None
+        if weapon and len(rows) >= 2:      # weapons: dust and essence chances swap
+            (d, pd, qd), (e, pe, qe), *rest = rows
+            rows = [(d, pe, qd), (e, pd, qe), *rest]
+        return [(m, p * q) for m, p, q in rows]
+    if quality == "Rare":
+        shard = pick(BLUE)
+        return [(shard, 1.0)] if shard else None
+    if quality == "Epic":
+        rows = pick(EPIC)
+        return [(m, p * q) for m, p, q in rows] if rows else None
+    return None
+
+
+def load(hours):
+    snaps = sorted((DATA / "snapshots").glob("*.json"), key=lambda f: int(f.stem))
+    if not snaps or not (DATA / "recipes.json").exists():
+        sys.exit("Run scripts/fetch_snapshots.py first.")
+    cat = json.loads((DATA / "items.json").read_text())
+    vendor = set(json.loads((DATA / "vendor_goods.json").read_text()))
+    recipes = json.loads((DATA / "recipes.json").read_text())
+    rows = {}
+    for f in snaps[-hours:]:
+        t = json.loads(f.read_text())
+        cols = t["columns"]
+        for r in t["rows"]:
+            rows.setdefault(r[0], []).append(dict(zip(cols, r)))
+    market = {}
+    for iid, rr in rows.items():
+        prices = [r["fill_price"] or r["min_price"] for r in rr if r["min_price"]]
+        sales = [r for r in rr if r["sold_qty"] is not None]
+        market[iid] = {
+            "price": st.median(prices) if prices else None,
+            "sold_d": sum(w.est_sold(r) for r in sales) / len(sales) * 24 if sales else 0.0,
+            "qty": st.median(r["qty"] or 0 for r in rr),
+        }
+    return cat, vendor, recipes, market, len(snaps[-hours:])
+
+
+class Pricer:
+    def __init__(self, cat, vendor, recipes, market, args):
+        self.cat, self.vendor, self.market = cat, vendor, market
+        self.by_output = {}
+        for r in recipes.values():
+            if r["category"] != SOD and not is_cooldown(r):     # never cheap intermediates
+                self.by_output.setdefault(r["item"], []).append(r)
+        self.memo = {}
+
+    def unit_cost(self, iid, depth=0):
+        """(copper per unit, source) for buying or making one reagent; (None, '?') if unknown."""
+        if (iid, depth) in self.memo:
+            return self.memo[(iid, depth)]
+        v = self.cat.get(str(iid), {})
+        best = (None, "?")
+        if iid in self.vendor and v.get("purchase_price"):
+            best = (v["purchase_price"], "vendor")
+        else:
+            m = self.market.get(iid)
+            if m and m["price"]:
+                best = (m["price"], "AH")
+            if depth < 2:
+                for r in self.by_output.get(iid, []):
+                    c = self.recipe_cost(r, depth + 1)[0]
+                    if c is not None and (best[0] is None or c / r["qty"] < best[0]):
+                        best = (c / r["qty"], "made")
+        self.memo[(iid, depth)] = best
+        return best
+
+    def recipe_cost(self, r, depth=0):
+        total, parts = 0, []
+        for iid, q in r["reagents"]:
+            c, src = self.unit_cost(iid, depth)
+            if c is None:
+                return None, parts + [(iid, q, None, src)]
+            total += c * q
+            parts.append((iid, q, c, src))
+        return total, parts
+
+
+def evaluate(r, pr, share, max_crafts, gear_ah):
+    cat, market = pr.cat, pr.market
+    out = cat.get(str(r["item"]))
+    if not out:
+        return None
+    cost, parts = pr.recipe_cost(r)
+    res = {"recipe": r, "name": out["name"], "prof": r["profession"], "level": out.get("level") or 0,
+           "quality": out.get("quality"), "cost": cost, "parts": parts, "routes": {}}
+    if cost is None:
+        return res
+    cost /= r["qty"]
+    res["cost"] = cost
+    # supply cap from AH-bought reagents
+    supply = min([market[i]["sold_d"] * share / q for i, q, c, s in parts
+                  if s == "AH" and market.get(i)] + [max_crafts])
+    # vendor
+    if out.get("sell_price"):
+        res["routes"]["vendor"] = (out["sell_price"], supply, [])
+    # disenchant
+    if out.get("item_class") in ("Armor", "Weapon") and out.get("inventory_type") not in NO_DE:
+        mats = de_table(out.get("quality"), out.get("level") or 0, out.get("item_class") == "Weapon")
+        if mats:
+            val, cap, detail = 0, supply, []
+            for name, units in mats:
+                mid = next((int(k) for k, v in cat.items() if v["name"] == name), None)
+                m = market.get(mid) or {}
+                p = (m.get("price") or 0) * CUT
+                val += p * units
+                if units >= 0.2 and m.get("sold_d"):
+                    cap = min(cap, m["sold_d"] * share / units)
+                detail.append((name, units, p))
+            res["routes"]["de"] = (val, cap, detail)
+    # sell the crafted item itself
+    m = market.get(r["item"])
+    if m and m["price"] and (out.get("is_stackable") or gear_ah):
+        res["routes"]["ah"] = (m["price"] * CUT, min(supply, m["sold_d"] * share), [])
+    best = None
+    for k, (val, cap, _) in res["routes"].items():
+        profit = val - cost
+        per_day = profit * cap
+        if best is None or (profit > 0 and (per_day, profit) > (best[3], best[2])) or best[2] <= 0 < profit:
+            best = (k, val, profit, per_day, cap)
+    res["best"] = best
+    return res
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--hours", type=int, default=24, help="snapshots used for prices (default 24)")
+    ap.add_argument("--top", type=int, default=30)
     ap.add_argument("--cast", type=float, default=5.0, help="seconds per craft (default 5)")
     ap.add_argument("--de-cast", type=float, default=3.0, help="seconds per disenchant (default 3)")
-    ap.add_argument("--share", type=float, default=0.10, help="share of a market's daily sales you can take")
-    ap.add_argument("--batch", type=int, default=20, help="crafts you plan to make, for the depth check")
-    ap.add_argument("--top", type=int, default=15, help="rows per exit")
-    ap.add_argument("--min-roi", type=float, default=0.10, help="minimum profit / cost (default 0.10)")
-    ap.add_argument("--min-sold", type=float, default=10, help="AH exit: minimum sold per day")
-    ap.add_argument("--prof", action="append", default=[], help="only these professions")
+    ap.add_argument("--hours", type=int, default=72, help="price window in snapshots (~hours), default 72")
+    ap.add_argument("--share", type=float, default=0.10, help="share of daily sales you can take (default 0.10)")
+    ap.add_argument("--route", choices=["de", "ah", "vendor"], help="only this route")
+    ap.add_argument("--profession", help="only this profession (substring)")
+    ap.add_argument("--min-margin", type=float, default=0.10, help="minimum profit / cost (default 0.10)")
+    ap.add_argument("--max-crafts", type=float, default=100, help="crafts per day you can do (default 100)")
     ap.add_argument("--include-sod", action="store_true", help="include Season of Discovery recipes")
-    a = ap.parse_args()
+    ap.add_argument("--include-cooldowns", action="store_true", help="include transmutes and Mooncloth")
+    ap.add_argument("--gear-ah", action="store_true", help="also price selling crafted gear on the AH")
+    ap.add_argument("--item", help="print the cost and route breakdown for crafted items matching this name")
+    args = ap.parse_args()
 
-    cat = w.items()
-    rec = w.recipes()
-    vg = set(w.vendor_goods())
-    ID = {v["name"]: int(k) for k, v in cat.items()}
-    snaps = w.snapshots()[-a.hours:]
-    hist, sold, cur = {}, {}, {}
-    for s in snaps:
-        t = w.snapshot_items(s["epoch"])
-        for r in t["rows"]:
-            d = dict(zip(t["columns"], r))
-            i = d["item_id"]
-            if d["min_price"]:
-                hist.setdefault(i, []).append(d["min_price"])
-            sold[i] = sold.get(i, 0) + (d.get("sold_qty") or 0) + (d.get("taken_qty") or 0)
-            cur[i] = d["qty"] or 0  # last snapshot wins
-    per_day = 24 / max(len(snaps), 1)
+    cat, vendor, recipes, market, n = load(args.hours)
+    pr = Pricer(cat, vendor, recipes, market, args)
+    results = [x for x in (evaluate(r, pr, args.share, args.max_crafts, args.gear_ah)
+                           for r in recipes.values() if args.item or allowed(r, args)) if x]
 
-    def ah(i):
-        h = hist.get(i)
-        return st.median(h) if h and len(h) >= max(1, len(snaps) // 3) else None
-
-    def net(i):
-        p = ah(i)
-        return p * 0.95 if p else 0
-
-    def buy(i):
-        v = cat.get(str(i), {})
-        opts = [p for p in (ah(i), v.get("purchase_price") if i in vg else None) if p]
-        return min(opts) if opts else None
-
-    def de_value(item):
-        q, lvl, cls = item.get("quality"), item.get("level") or 0, item.get("item_class")
-        if cls not in ("Armor", "Weapon") or q not in ("Uncommon", "Rare"):
-            return None
-        for lo, hi, dust, dn, ess, en, shard in DE:
-            if lo <= lvl <= hi:
-                if q == "Rare":
-                    return net(ID[shard]), f"1 {shard}", sold.get(ID[shard], 0) * per_day
-                pd, pe = (0.20, 0.75) if cls == "Weapon" else (0.75, 0.20)
-                v = pd * dn * net(ID[dust]) + pe * en * net(ID[ess]) + 0.05 * net(ID[shard])
-                main = ID[dust] if pd > pe else ID[ess]
-                return v, f"{dust} / {ess} / {shard}", sold.get(main, 0) * per_day
-        return None
+    if args.item:
+        for x in results:
+            if args.item.lower() in x["name"].lower():
+                print(f"\n{x['name']} ({x['prof']}, ilvl {x['level']}, {x['quality']})  cost {w.gold(x['cost'])}")
+                for iid, q, c, src in x["parts"]:
+                    print(f"  {q:g} x {cat.get(str(iid), {}).get('name', iid)} @ {w.gold(c)} ({src})")
+                for k, (val, cap, detail) in x["routes"].items():
+                    extra = "; ".join(f"{u:.2f} {nm} @ {w.gold(p)}" for nm, u, p in detail)
+                    print(f"  route {k:6} value {w.gold(val):>12}  profit {w.gold(val - x['cost']):>12}  "
+                          f"cap/day {cap:.0f}  {extra}")
+        return
 
     rows = []
-    for r in rec.values():
-        if r.get("category") == "SEASON OF DISCOVERY" and not a.include_sod:
+    for x in results:
+        if x["cost"] is None or not x["routes"]:
             continue
-        if a.prof and r["profession"] not in a.prof:
+        if args.profession and args.profession.lower() not in x["prof"].lower():
             continue
-        prod = r["item"]
-        item = cat.get(str(prod))
-        if not item:
+        if args.route:
+            if args.route not in x["routes"]:
+                continue
+            val, cap, _ = x["routes"][args.route]
+            profit = val - x["cost"]
+            best = (args.route, val, profit, profit * cap, cap)
+        else:
+            best = x["best"]
+        if best[2] <= 0 or best[2] < x["cost"] * args.min_margin:
             continue
-        cost, depth, ok = 0, 10 ** 9, True
-        for rid, n in r["reagents"]:
-            p = buy(rid)
-            if p is None:
-                ok = False
-                break
-            cost += p * n
-            if rid not in vg:
-                depth = min(depth, int(cur.get(rid, 0) // n))
-        qty = r.get("qty") or 1
-        if not ok or cost <= 0:
-            continue
-        cost /= qty
-        exits = {}
-        dv = de_value(item)
-        if dv:
-            exits["disenchant"] = dv
-        if item.get("sell_price"):
-            exits["vendor"] = (item["sell_price"], "vendor", None)
-        if ah(prod) and sold.get(prod, 0) * per_day >= a.min_sold:
-            exits["AH"] = (net(prod), f"~{sold[prod] * per_day:.0f} sold/day", sold[prod] * per_day)
-        if not exits:
-            continue
-        best = max(exits, key=lambda k: exits[k][0])
-        val, how, market = exits[best]
-        profit = val - cost
-        secs = a.cast + (a.de_cast * qty if best == "disenchant" else 0)
-        per_h = 3600 / secs * qty
-        if market is not None:
-            per_h = min(per_h, market * a.share)  # what the market absorbs in a day of selling
-        if profit <= 0 or profit / cost < a.min_roi:
-            continue
-        rows.append(dict(name=r["name"], prof=r["profession"], ilvl=item.get("level"), cost=cost,
-                         val=val, profit=profit, roi=profit / cost, best=best, how=how,
-                         gph=profit * per_h, depth=depth,
-                         seen="yes" if prod in hist else "?",
-                         cooldown=r["name"].startswith(COOLDOWN)))
+        rows.append((x, best))
+    def gph(x, best):
+        k, _, profit, _, cap = best
+        per_h = 3600 / (args.cast + (args.de_cast if k == "de" else 0))
+        return profit * min(per_h, cap)
 
-    def show(title, sel):
-        print(f"\n=== {title} ({len(sel)}) ===")
-        print(f"{'recipe':40} {'profession':14} {'cost':>12} {'value':>12} {'profit':>11} {'roi':>5} "
-              f"{'g/h':>7} {'depth':>6} seen  exit")
-        for x in sel[:a.top]:
-            flag = "" if x["depth"] >= a.batch else f" (only {x['depth']} crafts listed)"
-            print(f"{x['name'][:40]:40} {x['prof'][:14]:14} {w.gold(x['cost']):>12} {w.gold(x['val']):>12} "
-                  f"{w.gold(x['profit']):>11} {x['roi'] * 100:4.0f}% {x['gph'] / 10000:6.0f}g {x['depth']:6} "
-                  f"{x['seen']:4}  {x['best']}: {x['how']}{flag}")
-
-    rows.sort(key=lambda x: -x["gph"])
-    for mode in ("vendor", "disenchant", "AH"):
-        show(f"craft -> {mode}, by g/h", [x for x in rows if x["best"] == mode and not x["cooldown"]])
-    show("cooldown crafts (one per cooldown; profit is per use, ignore g/h)",
-         sorted([x for x in rows if x["cooldown"]], key=lambda x: -x["profit"]))
-    print(f"\nPrices: median lowest price over {len(snaps)} snapshots. g/h: {a.cast:g} s per craft, "
-          f"{a.de_cast:g} s per disenchant, capped at {a.share:.0%} of each market's daily sales.")
+    rows.sort(key=lambda t: (-gph(*t), -t[1][2]))
+    print(f"Horde AH, prices = median of the last {n} snapshots. share {args.share:.0%}, "
+          f"min margin {args.min_margin:.0%}. {len(rows)} profitable recipes.")
+    print(f"{'#':>3} {'crafted item':32} {'profession':14} {'ilv':>3} {'qual':4} {'cost':>12} {'route':6} "
+          f"{'value':>12} {'profit':>12} {'margin':>6} {'crafts/d':>8} {'profit/d':>9} {'g/h':>7}")
+    for i, (x, (k, val, profit, per_day, cap)) in enumerate(rows[:args.top], 1):
+        pd = f"{per_day / 10000:.1f}g"
+        cd = f"{cap:.0f}"
+        print(f"{i:>3} {x['name'][:32]:32} {x['prof'][:14]:14} {x['level']:>3} {(x['quality'] or '')[:4]:4} "
+              f"{w.gold(x['cost']):>12} {k:6} {w.gold(val):>12} {w.gold(profit):>12} "
+              f"{profit / x['cost'] * 100:>5.0f}% {cd:>8} {pd:>9} {gph(x, (k, val, profit, per_day, cap)) / 10000:>6.1f}g")
+    print(f"g/h = one hour of crafting a day: {args.cast:g} s per craft (+{args.de_cast:g} s to disenchant), "
+          f"capped at crafts/d.")
 
 
 if __name__ == "__main__":

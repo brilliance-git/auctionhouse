@@ -26,7 +26,7 @@ vendor?" in one step, using live data instead of guesses.
 ```sh
 python3 scripts/item_report.py "Flask of Mojo" "Powerful Mojo"   # any items, by name
 python3 scripts/dungeon_drops.py Krol                             # every researched drop for one instance
-python3 scripts/shuffle_scan.py --prof Leatherworking             # recipes that turn AH mats into more gold
+python3 scripts/shuffle_scan.py --profession Leatherworking       # recipes that turn AH mats into more gold, by g/h
 ```
 `item_report.py` matches exact names first and falls back to a partial match. It prints:
 - the vendor price;
@@ -98,6 +98,7 @@ at 5 per hour, so any run under 12 minutes uses the full cap.
 ### Docs
 | File | What it holds |
 |---|---|
+| `docs/disenchant-cross-2026-12-11.md` | Shards vs vendor vs raw coin per soloable farm (`scripts/disenchant_cross.py`, live Horde AH): disenchant 41–50 and 56+ blues, vendor 51–55 (Small Brilliant is cheap). With an enchanter, ZF ~48–63 g/hr rivals Krol'dok (~50); DME rises to ~86–97 ("maybe"); raw coin is only 4–13 g/hr |
 | `docs/farming-gear-2026-11-25.md` | Gear plan for farming at 60 as a solo prot warrior: heal-on-hit and damage-on-block/reflect items, Icy Veins' pre-raid lists adapted for solo farming, buying order, and Horde AH prices for the BoE items, plus a checklist by slot with sources and drop chances (Recovery enchant ~3g in materials, Shield Spike ~9.50g, Valor pieces ~35g for three, Skullflame Shield ~515g, Force Reactive Disk not in the game until Molten Core) |
 | `docs/uldaman-zf-sm-real-drops-2026-11-25.md` | Uldaman, Zul'Farrak, all of SM, Razorfen Downs and Razorfen Kraul at 60 from real Wowhead Forever drop tables: ZF graveyard + pyramid ~39 g/hr (third reliable farm), SM Cathedral ~26, RFD ~24, Uldaman ~23, RFK ~14, Ruins of Lordaeron ~8; all boss blues BoP. Every farm is real-data except City of Dalaran (no Wowhead data) |
 | `docs/wowhead-drops-classic-4-2026-11-25.md` | Raw Wowhead Forever drop tables for the rest of SM, Razorfen Downs and Razorfen Kraul |
@@ -117,6 +118,7 @@ at 5 per hour, so any run under 12 minutes uses the full cap.
 | `docs/instance-loot-values-2026-11-23.md` | The analysis: BoP check, AH and vendor value per instance, g/hr estimates, ranking, and data still needed |
 | `docs/research-prot-warrior-solo-farms-2026-11-23.md` | The original web-research brief (routes, loot tables, sources, exploit warnings) |
 | `docs/farm-leaderboard-2026-11-23.md` | Demand-capped leaderboard of the whole Horde AH: market gold per day, level-60 materials, markets to avoid, what it changes in the plan. Re-run with `scripts/farm_leaderboard.py` (`--rate "Item=units/h"` for demand-capped g/h) |
+| `docs/shuffle-markets-2026-12-03.md` | Craft → disenchant shuffles: the Reddit Leatherworking shuffle checked (shoulders → Large Radiant still ~30–40s per craft), every shuffle market capped by demand (~90–120g/day in total at a 10% share), Dark Iron smelting, what to verify in game. Re-run with `scripts/shuffle_scan.py` |
 | `docs/farm-log.md` | Measured runs: fill this in after every test session |
 | `addon/KiwiFarm/README.md` | The modified KiwiFarm addon that records test sessions (coin, every item by ID, boss loot vs trash, deaths, combat time, consumables, repairs, each run) and shows live Horde AH g/hr; how to export and price them with `scripts/kiwifarm_report.py` |
 | `docs/findings-2026-11-22.md` | Fishing comparison and market-cornering scan (Waylaid Crates etc.) |
@@ -144,16 +146,16 @@ at 5 per hour, so any run under 12 minutes uses the full cap.
 wowapi.py                 API client, one function per endpoint
 scripts/item_report.py    price check any item(s)
 scripts/dungeon_drops.py  price the researched drops for each instance
-scripts/shuffle_scan.py   craft -> disenchant / vendor / AH profit for every recipe, demand-capped g/h (skips Season of Discovery recipes)
 scripts/fetch_snapshots.py download every snapshot, the catalog, vendor goods and recipes to data/ (~50 MB, git-ignored)
 scripts/farm_leaderboard.py rank farmable commodities by market gold per day, offline from data/
+scripts/shuffle_scan.py   craft -> disenchant / sell / vendor profit for every recipe, ranked by g/h (demand-capped), offline from data/
 scripts/dungeon_farm_model.py rough level-60 g/h model for every dungeon farm, ranked by solo viability tier (--reasons)
 scripts/kiwifarm_report.py price a KiwiFarm farm log (SavedVariables or /kfarm export) with Horde AH data; --append, --zones, --csv
 scripts/kiwifarm_prices.py write addon/KiwiFarm/Prices.lua (Horde AH prices for the addon's on-screen g/hr)
 scripts/build_addon.py    pack addon/KiwiFarm into dist/KiwiFarm.zip (--prices refreshes the AH prices first)
 addon/KiwiFarm/           KiwiFarm addon source with a per-session, per-run farm log added (install notes inside)
 dist/KiwiFarm.zip         the addon, ready to unzip into Interface/AddOns
-tests/kiwifarm/           out-of-game test for the addon changes (lua5.1 tests/kiwifarm/run.lua)
+tests/kiwifarm/           out-of-game tests for the addon changes (lua5.1 tests/kiwifarm/run.lua, standalone.lua, tooltip.lua)
 docs/                     dated analyses and research, plus the farm log
 ```
 

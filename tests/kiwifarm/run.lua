@@ -160,5 +160,160 @@ assert(#r.pauses==2 and r.pauses[1].start)
 print("ALL OK pauses")
 assert(cfg.priceByQuality[2]["AH:Repo"] and cfg.priceByQuality[0]["AH:Repo"]==nil, "AH prices on by default for white+")
 SlashCmdList.KIWIFARM("prices")
+-- disenchant or sell? (2.26-ah6): /kfarm de check explains the result for a linked item
+do
+  -- a Forever-only soulbound blue: plate legs, ilvl 63, sells for 4g 3s 7c. Added to the mock's
+  -- item table: the addon holds its own local GetItemInfo, so a replaced global isn't seen.
+  MOCK_ITEMS[900001] = {"Legplates", 3, 40307, 63, 4, 4, 1, "INVTYPE_LEGS"}
+  local out, write = {}, io.write
+  io.write = function(...) out[#out+1] = table.concat({...}); return write(...) end
+  SlashCmdList.KIWIFARM("de check |cff0070dd|Hitem:900001::::::::58:::::|h[Legplates]|h|r")
+  SlashCmdList.KIWIFARM("de check item:14047")
+  SlashCmdList.KIWIFARM("de check")
+  SlashCmdList.KIWIFARM("de")
+  io.write = write
+  MOCK_ITEMS[900001] = nil
+  local all = table.concat(out, "\n")
+  assert(all:find("DE tooltip hooks: ", 1, true), "hooks listed")
+  assert(all:find("bindType 1, sellPrice 40307", 1, true), "item fields printed")
+  assert(all:find("vendor 40307, AH none (copper)", 1, true), "DE result for the blue, no AH price (soulbound)")
+  assert(all:find("Disenchant (Large Brilliant Shard)", 1, true), "the row names the likely result")
+  assert(all:find("item AH price: none (bound)", 1, true), "bound: no item AH price")
+  assert(all:find("no DE line: wrong class", 1, true) or all:find("no DE line: wrong quality", 1, true), "reason for Runecloth")
+  assert(all:find("no item: hover an item", 1, true), "no tooltip in the mock")
+  print("ALL OK disenchant")
+end
+-- AH prices from Auctionator (2.26-ah8): a fake Auctionator.API.v1; /kfarm de check shows the values
+do
+  -- a BoE blue at item level 50: disenchants to one Large Radiant Shard, so DE = the shard's price
+  MOCK_ITEMS[900003] = {"Test Bracers", 3, 100, 50, 4, 4, 2, "INVTYPE_WRIST"}
+  local LRAD, ITEM = 11178, 900003
+  local keepShard, keepItem = KiwiFarmPrices[LRAD], KiwiFarmPrices[ITEM]
+  KiwiFarmPrices[LRAD], KiwiFarmPrices[ITEM] = 12000, 30000 -- Prices.lua (already net of the 5% cut)
+  local ATR = { price = {}, age = {} }
+  local api = {
+    GetAuctionPriceByItemID = function(caller, id)
+      assert(type(caller)=="string" and caller~="", "callerID must be a string")
+      if ATR.fail then error("Contact the maintainer of KiwiFarm ...") end
+      return ATR.price[id]
+    end,
+    GetAuctionAgeByItemID = function(caller, id) return ATR.age[id] end,
+  }
+  local function check(cmd)
+    local out, write = {}, io.write
+    io.write = function(...) out[#out+1] = table.concat({...}); return write(...) end
+    SlashCmdList.KIWIFARM(cmd or "de check item:900003")
+    io.write = write
+    return table.concat(out, "\n")
+  end
+  local FILE = "DE ~12000, vendor 100, AH 30000 (copper)"
+  -- no Auctionator: Prices.lua
+  Auctionator = nil
+  local s = check()
+  assert(s:find("Auctionator not detected", 1, true), "no Atr detected")
+  assert(s:find(FILE, 1, true), "no Atr: Prices.lua prices")
+  assert(s:find("12000 (file)", 1, true), "no Atr: material source file")
+  -- Auctionator loaded, its database not yet: Prices.lua
+  Auctionator = { API = { v1 = api } }
+  assert(check():find(FILE, 1, true), "Atr without prices: Prices.lua")
+  -- fresh Auctionator prices win, x 0.95 (Auctionator's are before the 5% cut)
+  ATR.price[LRAD], ATR.age[LRAD] = 20000, 2
+  ATR.price[ITEM], ATR.age[ITEM] = 40000, 0
+  s = check()
+  assert(s:find("Auctionator detected", 1, true), "Atr detected")
+  assert(s:find("DE ~19000, vendor 100, AH 38000 (copper)", 1, true), "fresh Atr x 0.95")
+  assert(s:find("19000 (Atr, 2 days old)", 1, true), "material source Atr with its age")
+  assert(not s:find("[Atr", 1, true), "no source tag on the row by default")
+  check("de tag on")
+  assert(check():find("[Atr 2d]", 1, true), "tag on: [Atr 2d], the oldest age")
+  -- mix: the shard from Auctionator, the item from Prices.lua
+  ATR.price[ITEM] = nil
+  s = check()
+  assert(s:find("DE ~19000, vendor 100, AH 30000 (copper)", 1, true), "mix values")
+  assert(s:find("[mix]", 1, true), "tag [mix]")
+  -- stale: older than maxage (7 days) falls back to Prices.lua
+  ATR.price[ITEM] = 40000
+  ATR.age[LRAD], ATR.age[ITEM] = 10, 10
+  s = check()
+  assert(s:find(FILE, 1, true), "stale Atr: Prices.lua")
+  assert(s:find("[file]", 1, true), "tag [file]")
+  -- a longer maxage takes them again; Auctionator's nil age (over 21 days) never does
+  check("de maxage 14")
+  assert(check():find("DE ~19000, vendor 100, AH 38000 (copper)", 1, true), "maxage 14: Atr again")
+  ATR.age[LRAD], ATR.age[ITEM] = nil, nil
+  assert(check():find(FILE, 1, true), "no Atr age: Prices.lua")
+  check("de maxage 7")
+  -- source=file ignores fresh Auctionator prices
+  ATR.age[LRAD], ATR.age[ITEM] = 1, 1
+  check("de source file")
+  assert(check():find(FILE, 1, true), "source file: Prices.lua")
+  check("de source auctionator")
+  assert(check():find("DE ~19000, vendor 100, AH 38000 (copper)", 1, true), "source auctionator: Atr again")
+  -- an error inside Auctionator's API is caught: Prices.lua
+  ATR.fail = true
+  assert(check():find(FILE, 1, true), "Atr error: Prices.lua")
+  ATR.fail = nil
+  -- by-link functions present (Auctionator stores gear per item level): the item's own price
+  -- comes from them; the materials always use the by-ID functions
+  local linkCalls, idCalls = {}, {}
+  local byID, ageByID = api.GetAuctionPriceByItemID, api.GetAuctionAgeByItemID
+  api.GetAuctionPriceByItemID = function(c, id) idCalls[#idCalls+1] = id; return byID(c, id) end
+  api.GetAuctionAgeByItemID = function(c, id) return ageByID(c, id) end
+  api.GetAuctionPriceByItemLink = function(caller, link)
+    assert(type(caller)=="string" and caller~="", "callerID must be a string")
+    assert(type(link)=="string", "link must be a string")
+    linkCalls[#linkCalls+1] = link
+    return 50000
+  end
+  api.GetAuctionAgeByItemLink = function(caller, link) return 1 end
+  s = check()
+  assert(s:find("DE ~19000, vendor 100, AH 47500 (copper)", 1, true), "item AH price by link x 0.95")
+  assert(#linkCalls>=1, "by-link used for the item")
+  for _, l in ipairs(linkCalls) do assert(l:find("item:900003", 1, true), "by-link only for the item, got "..l) end
+  local sawShard, sawItem = false, false
+  for _, id in ipairs(idCalls) do sawShard = sawShard or id==LRAD; sawItem = sawItem or id==ITEM end
+  assert(sawShard, "material by ID")
+  assert(not sawItem, "item not by ID when by-link exists")
+  -- only one of the pair present: back to the by-ID functions for the item
+  api.GetAuctionAgeByItemLink = nil
+  linkCalls, idCalls = {}, {}
+  assert(check():find("DE ~19000, vendor 100, AH 38000 (copper)", 1, true), "no age-by-link: item by ID")
+  assert(#linkCalls==0, "by-link not used without its age function")
+  api.GetAuctionPriceByItemLink = nil
+  api.GetAuctionPriceByItemID, api.GetAuctionAgeByItemID = byID, ageByID
+  assert(check():find("DE ~19000, vendor 100, AH 38000 (copper)", 1, true), "no by-link: item by ID")
+  -- (2.26-ah9) the value is the most likely result's only. A green ilvl 60 armor piece:
+  -- 75% 1-2 Illusion Dust, 20% 1-2 Greater Eternal Essence, 5% Large Brilliant Shard.
+  MOCK_ITEMS[900004] = {"Test Gloves", 2, 100, 60, 4, 4, 2, "INVTYPE_HAND"}
+  local ILL, GET, LBRIL = 16204, 16203, 14344
+  local keepMats = { [ILL] = KiwiFarmPrices[ILL], [GET] = KiwiFarmPrices[GET], [LBRIL] = KiwiFarmPrices[LBRIL] }
+  ATR.price, ATR.age = {}, {}
+  KiwiFarmPrices[ILL], KiwiFarmPrices[GET], KiwiFarmPrices[LBRIL] = 1000, 9000, 50000
+  -- dust 1.5 x 1000; the pricier essence and shard add nothing (the average would be 5050)
+  s = check("de check item:900004")
+  assert(s:find("DE ~1500, vendor 100", 1, true), "most likely result only: "..s)
+  assert(not s:find(">=", 1, true), "never a lower bound")
+  -- the dust from Auctionator, the rarer results from Prices.lua: the tag is [Atr], not [mix]
+  ATR.price[ILL], ATR.age[ILL] = 2000, 0 -- (the tag is on since the [Atr 2d] case above)
+  s = check("de check item:900004")
+  assert(s:find("DE ~2850", 1, true), "dust from Atr: 1.5 x 1900")
+  assert(s:find("[Atr]", 1, true) and not s:find("[mix]", 1, true), "tag from the likely material only")
+  -- the most likely result unpriced, rarer ones priced: no row
+  ATR.price[ILL] = nil
+  KiwiFarmPrices[ILL] = nil
+  s = check("de check item:900004")
+  assert(s:find("no AH price for the most likely result (Illusion Dust)", 1, true), "unpriced likely result: "..s)
+  assert(not s:find("Row: ", 1, true), "no row when the most likely result has no price")
+  for id, p in pairs(keepMats) do KiwiFarmPrices[id] = p end
+  MOCK_ITEMS[900004] = nil
+  -- settings printed when given with no argument
+  s = check("de source")
+  assert(s:find("source auctionator", 1, true) and s:find("max age 7 days", 1, true) and s:find("source tag on the row on", 1, true), "settings printed")
+  check("de tag off")
+  Auctionator = nil
+  KiwiFarmPrices[LRAD], KiwiFarmPrices[ITEM] = keepShard, keepItem
+  MOCK_ITEMS[ITEM] = nil
+  print("ALL OK auctionator")
+end
 print("ALL OK v2")
 local f = io.open(dir .. "KiwiFarm.lua","w"); f:write("\nKiwiFarmDB = "..ser(KiwiFarmDB,"").."\n"); f:close()

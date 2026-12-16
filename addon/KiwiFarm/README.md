@@ -4,7 +4,7 @@ A copy of KiwiFarm 2.26 by MiCHaeL (CurseForge project 350500, GPLv3), with a **
 added so that test runs can be priced against the Horde AH with `scripts/kiwifarm_report.py`.
 Everything the original addon does still works the same way.
 
-## What was added (version 2.26-ah4)
+## What was added (version 2.26-ah8)
 
 ### The farm log
 One record per session in the SavedVariables (`history`, the last 300 sessions), with one entry
@@ -53,6 +53,83 @@ stays in the same run.
 - Two small fixes: the daily-reset list was capped on the wrong list, and `/kfarm resetpos`
   didn't reset the vertical position.
 
+
+### Disenchant or sell? (new in 2.26-ah5; Auctionator prices and the new row in 2.26-ah8)
+Green, blue and epic **armor and weapons** get one extra tooltip row, right under "Sell Price"
+(bags, links in chat, loot, anywhere the game shows an item tooltip). It's a two-column row,
+like Auctionator's:
+
+    Disenchant (Large Brilliant Shard)              1g 75s 28c     (coin icons in game)
+
+- **Left: the most likely result.** The single highest-chance result for the item's quality and
+  item level, with its quantity: `Disenchant (Large Brilliant Shard)`,
+  `Disenchant (1-2 Illusion Dust)`, `Disenchant (2-4 Small Radiant Shard)`.
+- **Colour = verdict.** Green when disenchanting pays most; grey when vendoring or selling the
+  item on the AH pays more. The rule: the highest of the likely DE value (below), the vendor price and
+  the item's own AH price. Values within 5% of the best count as a tie, and a tie goes to the
+  least effort: Vendor, then AH, then Disenchant.
+- **Right: what you would most likely get** (2.26-ah9): the most likely result's average quantity x
+  its AH price. Rare high rolls (the 1.3% Nexus Crystal from 56+ blues, a 5% shard from a green) are
+  left out, so the number is never inflated by a lucky drop. If the most likely result has no AH
+  price, the item gets no row.
+- The disenchant tables (dust, essence and shard by quality and item level, armor and weapons apart
+  for greens) are one commented table near the top of the "Disenchant or sell?" block in
+  `KiwiFarm.lua`, with their sources, so they're easy to fix.
+- The item's own AH price only counts for items that can be listed: bind-on-pickup and quest items
+  never have one. The vendor price is the game's (the "Sell Price" line above).
+- Items with no data (not disenchantable, not cached by the client yet, or no material priced) get
+  no row. The row doesn't check your Enchanting skill: make sure it's high enough for the item level.
+
+**Where the AH prices come from**, for every material and for the item itself, one by one:
+1. **Auctionator's latest scan** (the default), if Auctionator is loaded, has a price for the item
+   and last saw it at most `maxage` days ago (default 7). Auctionator's price is the min buyout
+   before the AH's 5% cut, so it's taken **x 0.95**.
+2. Otherwise **`Prices.lua`**: the median lowest Horde AH price over 7 days, already after the 5%
+   cut (the same file as the "Horde AH" price source).
+3. Otherwise no price.
+
+**Caveat: Auctionator records whatever auction house you scan.** A scan at a neutral AH (Booty Bay,
+Gadgetzan, Everlook) feeds neutral prices into the row. You trade on the Horde AH only, so scan in
+Orgrimmar, Undercity or Thunder Bluff.
+
+**Settings** (kept per character in the SavedVariables; each prints its value when given no argument):
+- `/kfarm de source auctionator|file`: Auctionator first (default), or `Prices.lua` only.
+- `/kfarm de maxage <days>`: the oldest Auctionator scan to use (default 7; Auctionator itself
+  gives no age past 21 days, so 21 is the most).
+- `/kfarm de tag on|off`: add a grey `[Atr]`, `[file]` or `[mix]` (some prices from each) to the
+  row's left text (default off). When every price is from Auctionator, the oldest age shows too
+  when it's 1 day or more: `[Atr 2d]`.
+
+**Commands:**
+- **`/kfarm de`** lists the items in your bags where disenchanting beats both vendor and AH, and
+  how much more it pays.
+- **`/kfarm de check`** (hover an item while you type it, or `/kfarm de check [item link]`) says
+  why an item gets a row or not: the installed version, the age of `Prices.lua`, which hook paths
+  are active, the price source settings and whether Auctionator was detected, the item's quality,
+  item level, class, bind type and sell price, then the DE value, vendor price, AH price and the
+  best option in words, and every material and the item's AH price with its value, source and age.
+  Without a row it gives the exact reason (not cached yet, wrong class or quality, no DE tier, no
+  priced material). An error inside the tooltip code is printed once per session in chat; `check`
+  repeats the last one.
+
+**Placement:** the row sits right under "Sell Price". If the tooltip has no money line yet when the
+item is set, the row waits for it and is added the moment the client adds "Sell Price" (or on the
+next frame if it never comes). Both tooltip hook paths are used (the newer `TooltipDataProcessor`
+and the classic `OnTooltipSetItem`), and the row is added at most once however often the tooltip
+refreshes.
+
+Limits: the tooltip can't tell a soulbound BoE item (equipped once) from an unbound one, so it
+may count an AH price for it; `/kfarm de` does check the bag slot's bound flag. Items that are never
+listed have no AH price, which is how most bound items drop out. Forever-only items are assumed to
+follow the Classic tables.
+
+### Avoid duplicate prices
+Auctionator adds its own "Vendor" line, which repeats the game's "Sell Price". Turn it off:
+type `/atr config vendor_tooltips false`, or press Esc → **Options** → **AddOns** →
+**Auctionator** → **Tooltips** and untick **"Show vendor sell prices in item tooltips"**.
+(`/atr config` on its own only prints every Auctionator setting.) Keep its "Auction" line: it
+shows the item's AH price from your scans, which the KiwiFarm row no longer repeats.
+
 ## Install
 1. Download **`dist/KiwiFarm.zip`** from the repo (on GitHub: open the file, then "Download raw file").
 2. Close WoW, or be at the character screen.
@@ -60,7 +137,7 @@ stays in the same run.
    `KiwiFarm/`, with everything the addon needs (libraries and translations included), so it
    works as a fresh install. If KiwiFarm is already installed, let it overwrite the files.
 4. **Turn off automatic updates for KiwiFarm** in the CurseForge or Wago app, or an update will
-   overwrite the changes. The version on the AddOns screen should read `2.26-ah4`.
+   overwrite the changes. The version on the AddOns screen should read `2.26-ah8`.
 
 **Updating:** download the zip again and unzip it over the folder. Your data lives in
 `WTF/.../SavedVariables/KiwiFarm.lua`, not in the addon folder, so it is kept.
@@ -105,4 +182,5 @@ within 10% (at 95% confidence).
 `lua5.1 tests/kiwifarm/run.lua` runs the addon against a mocked WoW API, and
 `lua5.1 tests/kiwifarm/standalone.lua` checks that it works without its libraries. It plays out a two-run
 session (a corpse run, a reset, a boss kill with its loot, a death, combat, potions used, a
-hidden loot message, a repair), an export, and a second session that auto-finishes when idle.
+hidden loot message, a repair), an export, a second session that auto-finishes when idle, and
+`/kfarm de check` on a soulbound blue.
