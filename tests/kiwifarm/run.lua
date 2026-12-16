@@ -282,6 +282,30 @@ do
   api.GetAuctionPriceByItemLink = nil
   api.GetAuctionPriceByItemID, api.GetAuctionAgeByItemID = byID, ageByID
   assert(check():find("DE ~19000, vendor 100, AH 38000 (copper)", 1, true), "no by-link: item by ID")
+  -- (2.26-ah9) the value is the most likely result's only. A green ilvl 60 armor piece:
+  -- 75% 1-2 Illusion Dust, 20% 1-2 Greater Eternal Essence, 5% Large Brilliant Shard.
+  MOCK_ITEMS[900004] = {"Test Gloves", 2, 100, 60, 4, 4, 2, "INVTYPE_HAND"}
+  local ILL, GET, LBRIL = 16204, 16203, 14344
+  local keepMats = { [ILL] = KiwiFarmPrices[ILL], [GET] = KiwiFarmPrices[GET], [LBRIL] = KiwiFarmPrices[LBRIL] }
+  ATR.price, ATR.age = {}, {}
+  KiwiFarmPrices[ILL], KiwiFarmPrices[GET], KiwiFarmPrices[LBRIL] = 1000, 9000, 50000
+  -- dust 1.5 x 1000; the pricier essence and shard add nothing (the average would be 5050)
+  s = check("de check item:900004")
+  assert(s:find("DE ~1500, vendor 100", 1, true), "most likely result only: "..s)
+  assert(not s:find(">=", 1, true), "never a lower bound")
+  -- the dust from Auctionator, the rarer results from Prices.lua: the tag is [Atr], not [mix]
+  ATR.price[ILL], ATR.age[ILL] = 2000, 0 -- (the tag is on since the [Atr 2d] case above)
+  s = check("de check item:900004")
+  assert(s:find("DE ~2850", 1, true), "dust from Atr: 1.5 x 1900")
+  assert(s:find("[Atr]", 1, true) and not s:find("[mix]", 1, true), "tag from the likely material only")
+  -- the most likely result unpriced, rarer ones priced: no row
+  ATR.price[ILL] = nil
+  KiwiFarmPrices[ILL] = nil
+  s = check("de check item:900004")
+  assert(s:find("no AH price for the most likely result (Illusion Dust)", 1, true), "unpriced likely result: "..s)
+  assert(not s:find("Row: ", 1, true), "no row when the most likely result has no price")
+  for id, p in pairs(keepMats) do KiwiFarmPrices[id] = p end
+  MOCK_ITEMS[900004] = nil
   -- settings printed when given with no argument
   s = check("de source")
   assert(s:find("source auctionator", 1, true) and s:find("max age 7 days", 1, true) and s:find("source tag on the row on", 1, true), "settings printed")
