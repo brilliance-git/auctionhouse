@@ -26,6 +26,7 @@ vendor?" in one step, using live data instead of guesses.
 ```sh
 python3 scripts/item_report.py "Flask of Mojo" "Powerful Mojo"   # any items, by name
 python3 scripts/dungeon_drops.py Krol                             # every researched drop for one instance
+python3 scripts/shuffle_scan.py --profession Leatherworking       # recipes that turn AH mats into more gold, by g/h
 ```
 `item_report.py` matches exact names first and falls back to a partial match. It prints:
 - the vendor price;
@@ -147,7 +148,7 @@ scripts/item_report.py    price check any item(s)
 scripts/dungeon_drops.py  price the researched drops for each instance
 scripts/fetch_snapshots.py download every snapshot, the catalog, vendor goods and recipes to data/ (~50 MB, git-ignored)
 scripts/farm_leaderboard.py rank farmable commodities by market gold per day, offline from data/
-scripts/shuffle_scan.py   craft -> disenchant / sell / vendor profit for every recipe, demand-capped, offline from data/
+scripts/shuffle_scan.py   craft -> disenchant / sell / vendor profit for every recipe, ranked by g/h (demand-capped), offline from data/
 scripts/dungeon_farm_model.py rough level-60 g/h model for every dungeon farm, ranked by solo viability tier (--reasons)
 scripts/kiwifarm_report.py price a KiwiFarm farm log (SavedVariables or /kfarm export) with Horde AH data; --append, --zones, --csv
 scripts/kiwifarm_prices.py write addon/KiwiFarm/Prices.lua (Horde AH prices for the addon's on-screen g/hr)
@@ -216,6 +217,10 @@ Row columns: `epoch` (or `item_id`), `min_price`, `qty`, `lots`, `fill_price`,
   changes.
 - Label every number with where it came from: AH data (with date), Wowhead, a guide, or
   measured in-game.
+- **Everything is compared in gold per hour (g/h) of the player's time.** Farms, crafting,
+  shuffles and flips all end in a g/h figure so they can be ranked against each other. For
+  anything sold on the AH, cap the hour at what the market actually buys (a share of its daily
+  sales), not at how fast you can make it. State the assumptions (cast times, run length).
 
 ### Known gaps
 - The first commit made on the owner's computer (with `score_markets.py`, `buyout_history.py`

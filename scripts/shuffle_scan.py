@@ -1,7 +1,7 @@
 """Shuffle scanner: craft -> disenchant (or sell, or vendor) for every recipe, priced on the Horde AH.
 
     python3 scripts/fetch_snapshots.py             # first: cache snapshots, catalog, recipes
-    python3 scripts/shuffle_scan.py                # top 30 by profit per day
+    python3 scripts/shuffle_scan.py                # top 30 by gold per hour (g/h)
     python3 scripts/shuffle_scan.py --route de     # only craft -> disenchant
     python3 scripts/shuffle_scan.py --route vendor # craft -> vendor flips (no demand cap)
     python3 scripts/shuffle_scan.py --profession Leatherworking --top 50
@@ -24,6 +24,11 @@ Routes, per craft (the best one is chosen):
 
 Demand cap: crafts per day = min over output mats (and over AH reagents) of
 sold/day x share / units per craft, share = 10% by default (--share). profit/day = profit x cap.
+
+Gold per hour (the ranking, as for every value in this repo): one hour of crafting a day,
+  g/h = profit x min(crafts per hour, crafts per day cap)
+  crafts per hour = 3600 / (--cast, plus --de-cast for the de route); defaults 5 s and 3 s.
+The API has no cast times: set them from your tooltips. Buying and posting time isn't counted.
 Vendor sales have no output cap; only the reagent supply caps them.
 
 Left out by default: Season of Discovery recipes (category "SEASON OF DISCOVERY" in
@@ -219,6 +224,8 @@ def evaluate(r, pr, share, max_crafts, gear_ah):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--top", type=int, default=30)
+    ap.add_argument("--cast", type=float, default=5.0, help="seconds per craft (default 5)")
+    ap.add_argument("--de-cast", type=float, default=3.0, help="seconds per disenchant (default 3)")
     ap.add_argument("--hours", type=int, default=72, help="price window in snapshots (~hours), default 72")
     ap.add_argument("--share", type=float, default=0.10, help="share of daily sales you can take (default 0.10)")
     ap.add_argument("--route", choices=["de", "ah", "vendor"], help="only this route")
@@ -265,17 +272,24 @@ def main():
         if best[2] <= 0 or best[2] < x["cost"] * args.min_margin:
             continue
         rows.append((x, best))
-    rows.sort(key=lambda t: (-t[1][3], -t[1][2]))
+    def gph(x, best):
+        k, _, profit, _, cap = best
+        per_h = 3600 / (args.cast + (args.de_cast if k == "de" else 0))
+        return profit * min(per_h, cap)
+
+    rows.sort(key=lambda t: (-gph(*t), -t[1][2]))
     print(f"Horde AH, prices = median of the last {n} snapshots. share {args.share:.0%}, "
           f"min margin {args.min_margin:.0%}. {len(rows)} profitable recipes.")
     print(f"{'#':>3} {'crafted item':32} {'profession':14} {'ilv':>3} {'qual':4} {'cost':>12} {'route':6} "
-          f"{'value':>12} {'profit':>12} {'margin':>6} {'crafts/d':>8} {'profit/d':>9}")
+          f"{'value':>12} {'profit':>12} {'margin':>6} {'crafts/d':>8} {'profit/d':>9} {'g/h':>7}")
     for i, (x, (k, val, profit, per_day, cap)) in enumerate(rows[:args.top], 1):
         pd = f"{per_day / 10000:.1f}g"
         cd = f"{cap:.0f}"
         print(f"{i:>3} {x['name'][:32]:32} {x['prof'][:14]:14} {x['level']:>3} {(x['quality'] or '')[:4]:4} "
               f"{w.gold(x['cost']):>12} {k:6} {w.gold(val):>12} {w.gold(profit):>12} "
-              f"{profit / x['cost'] * 100:>5.0f}% {cd:>8} {pd:>9}")
+              f"{profit / x['cost'] * 100:>5.0f}% {cd:>8} {pd:>9} {gph(x, (k, val, profit, per_day, cap)) / 10000:>6.1f}g")
+    print(f"g/h = one hour of crafting a day: {args.cast:g} s per craft (+{args.de_cast:g} s to disenchant), "
+          f"capped at crafts/d.")
 
 
 if __name__ == "__main__":
