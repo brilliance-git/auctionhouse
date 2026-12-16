@@ -26,6 +26,7 @@ vendor?" in one step, using live data instead of guesses.
 ```sh
 python3 scripts/item_report.py "Flask of Mojo" "Powerful Mojo"   # any items, by name
 python3 scripts/dungeon_drops.py Krol                             # every researched drop for one instance
+python3 scripts/shuffle_scan.py --prof Leatherworking             # recipes that turn AH mats into more gold
 ```
 `item_report.py` matches exact names first and falls back to a partial match. It prints:
 - the vendor price;
@@ -143,6 +144,7 @@ at 5 per hour, so any run under 12 minutes uses the full cap.
 wowapi.py                 API client, one function per endpoint
 scripts/item_report.py    price check any item(s)
 scripts/dungeon_drops.py  price the researched drops for each instance
+scripts/shuffle_scan.py   craft -> disenchant / vendor / AH profit for every recipe, demand-capped g/h (skips Season of Discovery recipes)
 scripts/fetch_snapshots.py download every snapshot, the catalog, vendor goods and recipes to data/ (~50 MB, git-ignored)
 scripts/farm_leaderboard.py rank farmable commodities by market gold per day, offline from data/
 scripts/dungeon_farm_model.py rough level-60 g/h model for every dungeon farm, ranked by solo viability tier (--reasons)
