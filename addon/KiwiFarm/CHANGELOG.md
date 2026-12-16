@@ -1,5 +1,10 @@
 # Kiwi Farm
 
+## 2.26-ah11 (2026-12-16, modified copy for the auctionhouse repo)
+
+- Fixes the tooltip stutter on the Auction House. AH tooltips have no Sell Price line, so the disenchant row waited one frame for it on every refresh; the AH refreshes its tooltip many times a second, so the row dropped out and came back and the tooltip jumped. Once a tooltip has shown an item with no Sell Price line, its refreshes add the row at once (forgotten when the tooltip hides).
+- The disenchant row is cached for 5 seconds per item (and per `/kfarm de` setting), so refreshes no longer repeat the Auctionator lookups for every material.
+
 ## 2.26-ah10 (2026-12-16, modified copy for the auctionhouse repo)
 
 - The disenchant row shows the **weighted average** again: each result x its chance x its average quantity x its AH price. A rare roll counts only at its chance, so the 1.3% Nexus Crystal adds about 0.65g to a 56+ blue (Large Brilliant Shard ~1.71g -> ~2.31g with Nexus at ~47.50g net, 16 Dec Horde AH), not its whole ~50g price. The verdict colour uses the same value.
