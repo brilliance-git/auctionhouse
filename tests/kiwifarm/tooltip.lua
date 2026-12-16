@@ -62,6 +62,7 @@ dofile(dir .. "../../addon/KiwiFarm/Prices.lua")
 -- fixed prices for the row tests (2.26-ah8): Large Brilliant Shard 2g, Nexus Crystal 50g
 KiwiFarmPrices[14344], KiwiFarmPrices[20725] = 20000, 500000
 KiwiFarmPrices[11178] = 13000 -- Large Radiant Shard 1.30g
+KiwiFarmPosts, KiwiFarmLot = nil, nil -- (ah13) the fixed prices above, without sell-speed costs
 assert(loadfile(dir .. "../../addon/KiwiFarm/KiwiFarm.lua"))("KiwiFarm")
 local addon = KiwiFarm
 local function ev(e, ...) addon.scripts.OnEvent(addon, e, ...) end

@@ -189,6 +189,13 @@ SHARE = 0.10           # share of an item's daily sales one seller can expect to
 HOURS_PER_DAY = 1.0    # hours a day spent on one activity; an AH market's daily share is
                        # spread over them, so g/h = min(your rate, share x sold/day / hours) x net
 
+# AH deposit, WoW Forever, confirmed from an in-game sale mail (2026-12-16): 3 Runecloth (vendor 4s
+# each) cost a 60c deposit = 5% of vendor price x quantity, and the deposit came back with the sale.
+# The rate is taken as the 2-hour listing's (the repo always assumes 2-hour listings).
+# So a deposit only costs you on listings that expire unsold.
+DEPOSIT_2H = 0.05
+MAX_POSTS = 24         # cap on postings per sale for items that hardly sell
+
 DATA = Path(__file__).with_name("data")
 
 
@@ -278,6 +285,59 @@ def market(snaps, ids=None):
             "listed": len(mins) / len(snaps), "hours": hours, "rows": e["rows"],
         }
     return out
+
+
+# Selling speed (estimates, change per run): seconds of your time to repost one expired listing
+# (mailbox + post), and what an hour of your time is worth elsewhere (near the best reliable farm).
+# The first posting is part of the activity's own time (a craft's minute, a farm's hour).
+REPOST_SECS = 10.0
+TIME_GPH = 50.0
+
+
+def posts_per_sale(m):
+    """Estimated 2-hour postings per unit sold: units posted per day / units sold per day in the
+    market (all sellers, every duration; an estimate), between 1 and MAX_POSTS."""
+    if not m or m.get("new_d") is None:
+        return 1.0                       # no posting data: assume it sells first time
+    if not m.get("sold_d"):
+        return MAX_POSTS
+    return min(max(m["new_d"] / m["sold_d"], 1.0), MAX_POSTS)
+
+
+def lost_deposit(vendor_unit, posts):
+    """Expected deposit lost per unit sold (copper): each expired 2-hour posting forfeits
+    DEPOSIT_2H x vendor price; the posting that sells gets its deposit back."""
+    return DEPOSIT_2H * (vendor_unit or 0) * (posts - 1)
+
+
+def sell_chance(m):
+    """Historical chance that one 2-hour posting sells: units sold / units posted (0-1)."""
+    return 1 / posts_per_sale(m)
+
+
+def units_per_listing(m):
+    """Typical listing size in that market (median qty / median lots), at least 1."""
+    if not m or not m.get("lots"):
+        return 1.0
+    return max((m.get("qty") or 0) / m["lots"], 1.0)
+
+
+def sell_costs(price, vendor_unit, m, repost_secs=None, time_gph=None):
+    """Costs per unit sold on the AH (copper): the 5% cut, deposits lost on expired 2-hour postings,
+    and the time spent reposting them (repost_secs at time_gph, shared over the listing's units).
+    Also the historical sell chance per posting, postings per sale and hours to sell."""
+    secs = REPOST_SECS if repost_secs is None else repost_secs
+    gph = TIME_GPH if time_gph is None else time_gph
+    posts = posts_per_sale(m)
+    return {"cut": price * (1 - AH_CUT), "deposit": lost_deposit(vendor_unit, posts),
+            "time": (posts - 1) * secs / 3600 * gph * 10000 / units_per_listing(m),
+            "posts": posts, "chance": 1 / posts, "hours": posts * 2}
+
+
+def ah_net(price, vendor_unit, m, repost_secs=None, time_gph=None):
+    """What one unit sold on the AH really pays: price minus the cut, lost deposits and reposting time."""
+    c = sell_costs(price, vendor_unit, m, repost_secs, time_gph)
+    return price - c["cut"] - c["deposit"] - c["time"]
 
 
 def cli(main, *args):

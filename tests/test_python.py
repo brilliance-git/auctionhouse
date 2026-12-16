@@ -50,6 +50,35 @@ class Basics(unittest.TestCase):
         self.assertAlmostEqual(w.ah_units_per_hour(240, 0.10, 24), 1)
 
 
+class Deposits(unittest.TestCase):
+    def test_runecloth_sale_mail(self):
+        # Forever sale mail: 3 Runecloth (vendor 4s each) -> 60c deposit, refunded on sale
+        self.assertAlmostEqual(w.DEPOSIT_2H * 400 * 3, 60)
+
+    def test_only_expired_postings_cost(self):
+        self.assertEqual(w.lost_deposit(10000, 1), 0)                 # sold on the first posting
+        self.assertAlmostEqual(w.lost_deposit(10000, 3), 2 * 500)     # two expired 2-hour postings
+
+    def test_posts_per_sale(self):
+        self.assertAlmostEqual(w.posts_per_sale({"new_d": 84, "sold_d": 10}), 8.4)
+        self.assertEqual(w.posts_per_sale({"new_d": 5, "sold_d": 10}), 1.0)
+        self.assertEqual(w.posts_per_sale({"new_d": 5, "sold_d": 0}), w.MAX_POSTS)
+
+    def test_ah_net(self):
+        m = {"new_d": 30, "sold_d": 10}                               # 3 postings per sale
+        self.assertAlmostEqual(w.ah_net(10000, 2000, m, repost_secs=0), 9500 - 2 * 100)
+
+    def test_speed(self):
+        m = {"new_d": 30, "sold_d": 10, "qty": 40, "lots": 2}            # 3 postings, 20 a listing
+        c = w.sell_costs(10000, 0, m, repost_secs=36, time_gph=100)
+        self.assertAlmostEqual(c["chance"], 1 / 3)
+        self.assertAlmostEqual(c["hours"], 6)
+        # 2 reposts x 36 s = 0.02 h x 100 g/h = 2g per listing, shared by 20 units
+        self.assertAlmostEqual(c["time"], 2 * 36 / 3600 * 100 * 10000 / 20)
+        fast = w.sell_costs(10000, 0, {"new_d": 10, "sold_d": 10}, repost_secs=36, time_gph=100)
+        self.assertEqual(fast["time"], 0)                                 # sells first time: no cost
+
+
 class Market(unittest.TestCase):
     def test_rate_counts_unlisted_hours(self):
         # 24 diffed hours; item 1 is listed (and sells 6) in only 2 of them -> 6 per day, not 72
@@ -102,6 +131,9 @@ class Disenchant(unittest.TestCase):
         e = dict(de.expected("Uncommon", 58, weapon=True))
         self.assertAlmostEqual(e[de.GETERNAL], 0.75 * 1.5)
         self.assertAlmostEqual(e[de.LBRIL], 0.03)
+
+    def test_epic_61_gives_one_nexus(self):
+        self.assertEqual(de.expected("Epic", 61), [(de.NEXUS, 1.0)])
 
     def test_not_disenchantable(self):
         self.assertIsNone(de.expected("Uncommon", 3))
