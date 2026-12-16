@@ -225,6 +225,9 @@ Row columns: `epoch` (or `item_id`), `min_price`, `qty`, `lots`, `fill_price`,
   Verified. Keep personal email addresses and names out of commits and docs.
 
 ### Conventions
+- **WoW: Forever only, never Classic.** Mechanics, tables and rates come from Forever sources
+  (Wowhead Forever, the API, in-game screenshots). Anything still taken from Classic is marked
+  "Classic, unverified on Forever" until someone checks it; ask the user rather than assume.
 - Analyses are dated docs (`docs/<topic>-YYYY-MM-DD.md`). Write a new dated file rather than
   silently rewriting old conclusions, and update the tables in this README when the plan
   changes.
