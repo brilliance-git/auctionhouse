@@ -103,6 +103,9 @@ class Disenchant(unittest.TestCase):
         self.assertAlmostEqual(e[de.GETERNAL], 0.75 * 1.5)
         self.assertAlmostEqual(e[de.LBRIL], 0.03)
 
+    def test_epic_61_gives_one_nexus(self):
+        self.assertEqual(de.expected("Epic", 61), [(de.NEXUS, 1.0)])
+
     def test_not_disenchantable(self):
         self.assertIsNone(de.expected("Uncommon", 3))
         self.assertIsNone(de.expected("Common", 60))

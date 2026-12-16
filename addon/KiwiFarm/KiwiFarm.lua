@@ -1536,13 +1536,15 @@ do
 				{ 65, a = { {LBRIL,.987,1,1}, {NEXUS,.013,1,1} } },
 			},
 			-- Epic (purple). Source: the Classic table on warcraft.wiki.gg. Epics below item
-			-- level 41 are rare in Classic; they are given the 41-45 result.
+			-- level 41 are rare in Classic; they are given the 41-45 result. 61-65: one Nexus
+			-- Crystal on Forever, not Classic's 1-2 (Wowhead Forever, Ironfeather Leggings ilvl 61:
+			-- 50 of 50 disenchants gave a single Nexus Crystal, checked 2026-12-16).
 			[4] = { min = 1,
 				{ 45, a = { {SRAD,1,2,4} } },
 				{ 50, a = { {LRAD,1,2,4} } },
 				{ 55, a = { {SBRIL,1,2,4} } },
 				{ 60, a = { {NEXUS,1,1,1} } },
-				{ 65, a = { {NEXUS,1,1,2} } },
+				{ 65, a = { {NEXUS,1,1,1} } },
 			},
 		}, {
 			[STRANGE] = "Strange Dust", [SOUL] = "Soul Dust", [VISION] = "Vision Dust", [DREAM] = "Dream Dust",

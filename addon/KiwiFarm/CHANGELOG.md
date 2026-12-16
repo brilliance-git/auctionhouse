@@ -1,5 +1,9 @@
 # Kiwi Farm
 
+## 2.26-ah11 (2026-12-16, modified copy for the auctionhouse repo)
+
+- Epics at item level 61-65 now disenchant into **one** Nexus Crystal, not 1-2. Classic's table said 1-2; Wowhead Forever shows 50 of 50 disenchants of Ironfeather Leggings (ilvl 61) giving a single crystal. Their tooltip value drops by a third (about 74g -> 49g at 16 Dec Horde AH prices).
+
 ## 2.26-ah10 (2026-12-16, modified copy for the auctionhouse repo)
 
 - The disenchant row shows the **weighted average** again: each result x its chance x its average quantity x its AH price. A rare roll counts only at its chance, so the 1.3% Nexus Crystal adds about 0.65g to a 56+ blue (Large Brilliant Shard ~1.71g -> ~2.31g with Nexus at ~47.50g net, 16 Dec Horde AH), not its whole ~50g price. The verdict colour uses the same value.
