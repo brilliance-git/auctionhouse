@@ -88,9 +88,9 @@ local n, at = count(GT)
 assert(n==1, "DE line added once (got "..n..")")
 assert(moneyAt(GT) and at==moneyAt(GT)+1, "DE line right after the Sell Price line")
 -- (2.26-ah8) one double line: grey "Disenchant (Large Brilliant Shard)" (vendor 4.03g pays more than
--- 2.26-ah9: the most likely result only, 1 x 2g = 2.00g, not the 2.62g average with the 1.3% Nexus), the value on the right (plain text: the mock has no GetMoneyString)
+-- 2.26-ah10: the weighted average, .987 x 2g + .013 x 50g Nexus = 2.62g), the value on the right (plain text: the mock has no GetMoneyString)
 assert(GT.lines[at]=="|cFF9D9D9DDisenchant (Large Brilliant Shard)|r", "row left text: "..tostring(GT.lines[at]))
-assert(GT.rights[at]=="2.00g", "row right text: "..tostring(GT.rights[at]))
+assert(GT.rights[at]=="2.62g", "row right text: "..tostring(GT.rights[at]))
 print("  1st show: " .. table.concat(GT.lines, " / "))
 
 -- 2. a refresh: OnTooltipSetItem again for the same link, no rebuild: still one line

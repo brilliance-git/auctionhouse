@@ -55,10 +55,12 @@ shuffle scanner assumed 1 hour a day. Both now use the same setting.
 - **Krol'dok** is "maybe" instead of "reliable" until a full clear is logged: the only measured run
   (`docs/farm-log.md`, 2026-12-03) died on a 6-mob trash pack at 9.3 g/h.
 
+## Addon
+- **The tooltip's disenchant value is a weighted average** since 2.26-ah10 (decided after the
+  review): each result counts at its chance, so the 1.3% Nexus Crystal adds ~0.62g to a 56+ blue,
+  not ~47g. Before that, 2.26-ah9 showed only the most likely result.
+
 ## Not changed
-- **The addon's tooltip** still values a disenchant at its most likely result, not the expected
-  value. 2.26-ah9 made that change on purpose (see `addon/KiwiFarm/CHANGELOG.md`) so DE doesn't win
-  on a rare high roll. The review suggested expected value for the verdict; that's the owner's call.
 - **Unsold sell-outs:** when an item's last listings sell, the next snapshot has no row, so those
   sales are never seen. It's an API limit (README, Known gaps).
 

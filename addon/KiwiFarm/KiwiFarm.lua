@@ -1470,7 +1470,7 @@ end
 
 -- ============================================================================
 -- Disenchant or sell? (added in 2.26-ah5; hooks, placement and /kfarm de check in 2.26-ah6; Auctionator prices in 2.26-ah8)
--- A tooltip line on green, blue and epic armor and weapons: the most likely disenchant result's value,
+-- A tooltip line on green, blue and epic armor and weapons: the disenchant's weighted average value,
 -- vendor price, the item's own Horde AH price, and which of the three pays most. Every
 -- AH price (the materials' and the item's) comes from Prices.lua (KiwiFarmPrices).
 -- /kfarm de lists the bag items worth disenchanting. The functions hang off FarmLog
@@ -1632,10 +1632,10 @@ do
 			config.deTag and "on" or "off") )
 	end
 
-	-- disenchant value in copper: the most likely result's quantity x its AH price; false (kept
-	-- for callers: the value is never a lower bound now); and the materials
-	-- { {id, chance, qty, price, source, age} }. nil and the reason if not disenchantable or the
-	-- most likely result has no price.
+	-- disenchant value in copper: the weighted average over every result, chance x mean quantity x
+	-- AH price; true when a rarer result had no price and counted as 0 (the value is then a lower
+	-- bound); and the materials { {id, chance, qty, price, source, age} }. nil and the reason if not
+	-- disenchantable or the most likely result has no price.
 	function FarmLog.DisenchantValue(quality, ilvl, isWeapon)
 		local tiers = DE[quality]
 		if not (tiers and ilvl and ilvl >= tiers.min) then
@@ -1645,16 +1645,17 @@ do
 		for i=1,#tiers do
 			if ilvl <= tiers[i][1] then tier = tiers[i]; break end
 		end
-		-- (2.26-ah9) the value is the most likely result only, not the average over all results:
-		-- a rare high roll (a 1.3% Nexus Crystal) must not inflate it. Ranges use the mean quantity.
-		local mats, likely = {}, nil
+		-- (2.26-ah10) the weighted average: each result counts at its chance, so a 1.3% Nexus Crystal
+		-- adds 1.3% of its price, not all of it. Ranges use the mean quantity.
+		local mats, likely, value, partial = {}, nil, 0, false
 		for _, r in ipairs( isWeapon and tier.w or tier.a ) do
 			local qty = (r[3]+r[4]) / 2
 			local p, src, age = FarmLog.DEPrice(r[1])
 			mats[#mats+1] = { id = r[1], chance = r[2], min = r[3], max = r[4], qty = qty, price = p, source = src, age = age }
 			if not likely or r[2] > likely.chance then likely = mats[#mats] end
+			if p then value = value + r[2] * qty * p else partial = true end
 		end
-		if likely and likely.price then return floor(likely.qty * likely.price + 0.5), false, mats end
+		if likely and likely.price then return floor(value + 0.5), partial, mats end
 		if likely then
 			return nil, format("no AH price for the most likely result (%s): no Auctionator scan within maxage and not in Prices.lua", MAT_NAMES[likely.id] or tostring(likely.id))
 		end
@@ -1667,12 +1668,10 @@ do
 		local function add(src, a)
 			if src=='Atr' then atr, age = atr + 1, max(age, a or 0) elseif src=='file' then file = file + 1 end
 		end
-		-- (2.26-ah9) only the most likely material: the value uses no other material's price
-		local likely
+		-- (2.26-ah10) every priced material: the weighted average uses all of their prices
 		for _, m in ipairs(r.mats) do
-			if not likely or m.chance > likely.chance then likely = m end
+			if m.price then add(m.source, m.age) end
 		end
-		if likely then add(likely.source, likely.age) end
 		if r.ah then add(r.ahSource, r.ahAge) end
 		if atr>0 and file>0 then return 'mix' end
 		if atr>0 then return age>=1 and format("Atr %dd", floor(age)) or 'Atr' end
@@ -1747,7 +1746,7 @@ do
 	-- The tooltip row (2.26-ah8), one AddDoubleLine styled like Auctionator's rows:
 	--   left  "Disenchant (Large Brilliant Shard)": green when disenchanting is the best option
 	--         by the verdict rule, grey when vendor or AH pays more; "[Atr]" etc. with /kfarm de tag on
-	--   right the most likely result's value with coin icons (2.26-ah9: no longer the average)
+	--   right the weighted average value with coin icons (2.26-ah10; ">= " when a rarer result is unpriced)
 	-- The left text always starts with one of the two ROW_MARKS: that's how the row is found
 	-- again (dedupe).
 	local COLOR_DE, COLOR_NOT_DE = "|cFF1EFF00", "|cFF9D9D9D"

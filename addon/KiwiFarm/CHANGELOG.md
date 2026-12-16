@@ -1,5 +1,11 @@
 # Kiwi Farm
 
+## 2.26-ah10 (2026-12-16, modified copy for the auctionhouse repo)
+
+- The disenchant row shows the **weighted average** again: each result x its chance x its average quantity x its AH price. A rare roll counts only at its chance, so the 1.3% Nexus Crystal adds about 0.65g to a 56+ blue (Large Brilliant Shard ~1.71g -> ~2.31g with Nexus at ~47.50g net, 16 Dec Horde AH), not its whole ~50g price. The verdict colour uses the same value.
+- A rarer result with no AH price counts as 0 and the value is marked `>=` (a lower bound). If the most likely result has no price there is still no row.
+- The source tag counts every priced material again, since every one of their prices is used.
+
 ## 2.26-ah9 (2026-12-17, modified copy for the auctionhouse repo)
 
 - The disenchant row now shows what you would most likely get: the most likely result's quantity x its AH price, not the average over every result. A 56+ blue used to show about 2.37g (a Large Brilliant Shard plus 1.3% of a Nexus Crystal) when the shard alone is about 1.75g; it now shows the shard. The colour (DE vs vendor vs AH) uses the same value, so DE no longer wins on a rare high roll. No `>=` any more: if the most likely result has no price, there is no row.
