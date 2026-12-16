@@ -54,6 +54,11 @@ def main(names):
             print(f"  min-price median {w.gold(s['median'])}  last {w.gold(s['last'])}  "
                   f"early→late {w.gold(s['early'])} → {w.gold(s['late'])}")
             print(f"  AH net after 5% cut {w.gold(s['last'] * w.AH_CUT)}  vs vendor {w.gold(v['sell_price'])}")
+            posts = w.posts_per_sale(s)
+            lost = w.lost_deposit(v["sell_price"], posts)
+            print(f"  2-hour deposit {w.gold(w.DEPOSIT_2H * (v['sell_price'] or 0))} per unit, refunded on sale; "
+                  f"~{posts:.1f} postings per sale -> ~{w.gold(lost)} lost per sale, "
+                  f"so a sale really pays ~{w.gold(s['last'] * w.AH_CUT - lost)}")
             print(f"  listed in {s['listed']}/{s['snaps']} snapshots, avg qty {s['avg_qty']:.0f}, "
                   f"per day: est. sold {s['sold_d']:.1f}, gone {s['gone_d']:.0f}, new {s['new_d']:.0f}")
             now = w.item_listings(iid).get("listings") or []

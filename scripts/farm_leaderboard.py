@@ -23,13 +23,16 @@ Per item, over the whole history:
   value      median fill_price (the realistic price when selling volume); median min_price
              if an item never had a fill_price
   net        value after the 5% AH cut
+  posts      2-hour postings per sale = units posted / units sold per day (an estimate)
+  fee net    net minus the 2-hour deposits lost on expired postings (Forever: 5% of the vendor
+             price per posting, refunded on sale): what a unit you sell really pays
   sold/day   estimated units sold = sold_qty + taken_qty (wowapi.est_sold), summed over every
              diffed snapshot and divided by all the hours they cover, including hours the item
              wasn't listed (wowapi.market)
   sure/day   sold_qty only (sales certain from partly-bought listings); a floor for sold/day
   g/day      market gold per day = net x sold/day (the whole market, every seller)
   max g/h    the most the AH pays per hour of your farming, whatever your rate:
-             g/day x share / hours a day you farm (wowapi.HOURS_PER_DAY = 1, --hours-per-day).
+             max(fee net, vendor) x sold/day x share / hours a day you farm (wowapi.HOURS_PER_DAY = 1, --hours-per-day).
              This is the ranking.
   new/gone   units posted per day / units leaving per day (bought or cancelled)
   trend      value in the last third of the history vs the first third
@@ -143,9 +146,11 @@ def build(args):
         s.update(id=iid, name=v["name"], level=v.get("level") or 0, cls=v.get("item_class"),
                  sub=v.get("item_subclass"), vendor=v.get("sell_price") or 0, tag=tag)
         s["net"] = s["value"] * CUT
+        s["posts"] = w.posts_per_sale(s)
+        s["fee_net"] = s["net"] - w.lost_deposit(s["vendor"], s["posts"])
         s["gday"] = s["net"] * s["sold_d"] / 10000
         s["gday_sure"] = s["net"] * s["sure_d"] / 10000
-        s["max_gph"] = s["gday"] * share / hpd
+        s["max_gph"] = max(s["fee_net"], s["vendor"]) * s["sold_d"] / 10000 * share / hpd
         table.append(s)
     ratios = [s["new_d"] / s["gone_d"] for s in table if s["sold_d"] >= 50 and s["gone_d"]]
     base = st.median(ratios) if ratios else 2.0
@@ -158,7 +163,7 @@ def build(args):
 def capped_gph(s, rate, share=w.SHARE, hours_per_day=w.HOURS_PER_DAY):
     """(g/h, AH units/h) for farming `rate` units an hour, `hours_per_day` hours a day."""
     ah = min(rate, w.ah_units_per_hour(s["sold_d"], share, hours_per_day))
-    sell = max(s["net"], s["vendor"])          # never list below the vendor price
+    sell = max(s.get("fee_net", s["net"]), s["vendor"])   # never list below the vendor price
     return (ah * sell + (rate - ah) * s["vendor"]) / 10000, ah
 
 
@@ -209,7 +214,7 @@ def main():
     rows.sort(key=lambda s: -s["max_gph"])
 
     if args.tsv:
-        keys = ["id", "name", "level", "cls", "sub", "min", "fill", "value", "net", "vendor", "sold_d",
+        keys = ["id", "name", "level", "cls", "sub", "min", "fill", "value", "net", "vendor", "posts", "fee_net", "sold_d",
                 "sure_d", "gday", "gday_sure", "max_gph", "qty", "lots", "new_d", "gone_d", "trend", "hours", "listed_share"]
         print("\t".join(keys + ["flags"]))
         for s in rows:

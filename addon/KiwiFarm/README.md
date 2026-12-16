@@ -75,6 +75,10 @@ like Auctionator's:
 - The disenchant tables (dust, essence and shard by quality and item level, armor and weapons apart
   for greens) are one commented table near the top of the "Disenchant or sell?" block in
   `KiwiFarm.lua`, with their sources, so they're easy to fix.
+- **AH fees** (2.26-ah12): the item's AH price is after the 5% cut and after the 2-hour deposits you'd
+  expect to lose. A Forever posting costs 5% of the vendor price and is refunded when it sells, so
+  only expired postings cost: deposit x (postings per sale - 1), postings per sale from Prices.lua.
+  Disenchant materials have a 1c vendor price, so posting them costs ~nothing.
 - The item's own AH price only counts for items that can be listed: bind-on-pickup and quest items
   never have one. The vendor price is the game's (the "Sell Price" line above).
 - Items with no data (not disenchantable, not cached by the client yet, or no material priced) get

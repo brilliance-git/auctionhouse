@@ -34,7 +34,8 @@ python3 scripts/shuffle_scan.py --profession Leatherworking       # recipes that
 - the vendor price;
 - the median AH price, the latest price, and the trend from the first third of the history
   to the last third;
-- what the AH pays after the 5% cut;
+- what the AH pays after the 5% cut, the 2-hour deposit, and the deposits likely lost on
+  postings that expire before one sells;
 - how many are usually listed, and how many are posted, leave the AH or sell per day
   (estimated sales = `sold_qty + taken_qty`, per calendar day);
 - what is listed right now, and the cheapest listing.
@@ -213,6 +214,12 @@ Row columns: `epoch` (or `item_id`), `min_price`, `qty`, `lots`, `fill_price`,
 ### Data quirks
 - `sell_price` in `/v1/items` is the **vendor** price. `purchase_price` is what a vendor
   charges, when a vendor sells it.
+- **AH deposit (Forever, confirmed 2026-12-16 from a sale mail):** a 2-hour posting costs 5% of the
+  item's vendor price x quantity, refunded when it sells (`wowapi.DEPOSIT_2H`). So it only costs
+  you on postings that expire: deposit x (postings per sale - 1), postings per sale = units posted
+  / units sold in that market (`wowapi.ah_net`). The repo always assumes 2-hour postings.
+  Disenchant materials (1c vendor price) cost ~nothing to post; gear with a high vendor price can
+  lose a few silver to a few gold per sale.
 - AH cut is 5%, and listing also costs a deposit. All prices here are the Horde AH; the
   neutral AH (Booty Bay etc.) is a separate, thinner market that this repo ignores.
 - History starts 17 Nov 2026. Forever launched on 4 Nov, so prices are still settling: re-check

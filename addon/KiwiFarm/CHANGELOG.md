@@ -1,5 +1,10 @@
 # Kiwi Farm
 
+## 2.26-ah12 (2026-12-16, modified copy for the auctionhouse repo)
+
+- The "sell on AH" value now subtracts the 2-hour deposits you'd expect to lose. On Forever a posting costs 5% of the item's vendor price and the deposit comes back when it sells (confirmed from an in-game sale mail), so only postings that expire cost anything: deposit x (postings per sale - 1). Postings per sale come from the new `KiwiFarmPosts` table in Prices.lua (units posted / units sold on the Horde AH). Gear with a high vendor price pays the most; disenchant materials (1c vendor price) pay ~0, so disenchanting saves you those deposits. The verdict colour uses the net value.
+- `/kfarm de check` shows the deposit taken off ("after N lost in 2-hour deposits").
+
 ## 2.26-ah11 (2026-12-16, modified copy for the auctionhouse repo)
 
 - Epics at item level 61-65 now disenchant into **one** Nexus Crystal, not 1-2. Classic's table said 1-2; Wowhead Forever shows 50 of 50 disenchants of Ironfeather Leggings (ilvl 61) giving a single crystal. Their tooltip value drops by a third (about 74g -> 49g at 16 Dec Horde AH prices).

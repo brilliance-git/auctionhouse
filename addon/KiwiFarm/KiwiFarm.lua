@@ -1559,6 +1559,7 @@ do
 		}
 	end)()
 	local TIE = 0.95 -- values within 5% of the best count as a tie: Vendor, then AH, then DE
+	local DEPOSIT_2H = 0.05 -- Forever AH deposit per 2-hour posting, share of vendor price; refunded on sale
 
 	-- AH prices for the DE line (2.26-ah8) ---------------------------------------
 	-- Source order: with the source setting on "auctionator" (the default), Auctionator's
@@ -1696,11 +1697,21 @@ do
 		end
 		local de, partial, mats = FarmLog.DisenchantValue(quality, ilvl, classID==2)
 		if not de then return nil, partial end -- partial holds the reason here
-		local ah, ahSource, ahAge
-		if not bound and bindType~=1 and bindType~=4 then -- 1: bind on pickup, 4: quest item
-			ah, ahSource, ahAge = FarmLog.DEPrice( tonumber(strmatch(link, "item:(%d+)")), link )
-		end
+		local ah, ahSource, ahAge, deposit
 		vendor = vendor or 0
+		if not bound and bindType~=1 and bindType~=4 then -- 1: bind on pickup, 4: quest item
+			local id = tonumber(strmatch(link, "item:(%d+)"))
+			ah, ahSource, ahAge = FarmLog.DEPrice( id, link )
+			-- (2.26-ah12) 2-hour deposits lost on postings that expire before one sells. Forever:
+			-- 5% of the vendor price per posting, refunded on sale (in-game sale mail, 2026-12-16).
+			-- Postings per sale come from Prices.lua (KiwiFarmPosts); none listed: sells first time.
+			-- Disenchant materials sell for a 1c vendor price, so their deposit is ~0.
+			local posts = KiwiFarmPosts and id and KiwiFarmPosts[id]
+			if ah and posts and posts > 1 then
+				deposit = floor(DEPOSIT_2H * vendor * (posts - 1) + 0.5)
+				ah = ah - deposit
+			end
+		end
 		local best = max(de, vendor, ah or 0)
 		local verdict
 		if vendor >= best*TIE then
@@ -1711,7 +1722,7 @@ do
 			verdict = 'Disenchant'
 		end
 		local r = { de = de, partial = partial, vendor = vendor, ah = ah, verdict = verdict,
-			mats = mats, ahSource = ahSource, ahAge = ahAge }
+			mats = mats, ahSource = ahSource, ahAge = ahAge, deposit = deposit }
 		r.tag = SourceTag(r)
 		return r
 	end
@@ -1933,8 +1944,10 @@ do
 			tostring(bindType), tostring(sellPrice)) )
 		local r, why = Evaluate(link)
 		if r then
-			print( format("%sDE %s%d, vendor %d, AH %s (copper) -> best: %s. Row: %s", P, r.partial and ">=" or "~", r.de,
-				r.vendor, r.ah and tostring(r.ah) or "none", r.verdict, table.concat({FarmLog.DisenchantRow(link)}, " || ")) )
+			print( format("%sDE %s%d, vendor %d, AH %s (copper)%s -> best: %s. Row: %s", P, r.partial and ">=" or "~", r.de,
+				r.vendor, r.ah and tostring(r.ah) or "none",
+				r.deposit and format(", after %d lost in 2-hour deposits", r.deposit) or "",
+				r.verdict, table.concat({FarmLog.DisenchantRow(link)}, " || ")) )
 			local function src(p, s, a)
 				if not p then return "no price" end
 				return format("%d (%s%s)", p, s, (s=='Atr' and a) and format(", %s days old", tostring(a)) or "")

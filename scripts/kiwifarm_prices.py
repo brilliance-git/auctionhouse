@@ -7,6 +7,11 @@ Each price is the median of the item's lowest listed price over the period (samp
 to 28 snapshots), after the 5% AH cut, in copper. The addon values a looted item at
 max(vendor, this price), the same rule as scripts/kiwifarm_report.py. Copy the file into
 Interface/AddOns/KiwiFarm/ and /reload; `/kfarm prices` shows its age.
+
+It also writes KiwiFarmPosts: 2-hour postings per sale (units posted / units sold in the sampled
+snapshots, wowapi.posts_per_sale) for items with a vendor price of 1s or more that need more than
+one posting per sale. The addon's "sell on AH" value subtracts the deposits lost on expired
+postings (Forever: 5% of the vendor price per posting, refunded on sale).
 """
 import argparse
 import statistics as st
@@ -37,14 +42,19 @@ def main():
     if picked[-1] != snaps[-1]:
         picked.append(snaps[-1])
 
-    prices = {}
+    prices, new, sold = {}, {}, {}
     for n, epoch in enumerate(picked, 1):
         t = w.snapshot_items(epoch)
         cols = t["columns"]
         i_id, i_min = cols.index("item_id"), cols.index("min_price")
+        diffed = w.is_diffed(t)
         for row in t["rows"]:
             if row[i_min]:
                 prices.setdefault(row[i_id], []).append(row[i_min])
+            if diffed:
+                d = dict(zip(cols, row))
+                new[row[i_id]] = new.get(row[i_id], 0) + (d["new_qty"] or 0)
+                sold[row[i_id]] = sold.get(row[i_id], 0) + w.est_sold(d)
         print(f"\rsnapshot {n}/{len(picked)}", end="", file=sys.stderr)
     print(file=sys.stderr)
 
@@ -60,8 +70,21 @@ def main():
     for iid in sorted(prices):
         lines.append(f"\t[{iid}] = {int(st.median(prices[iid]) * AH_CUT)},")
     lines.append("}")
+    cat = w.items()
+    posts = {}
+    for iid in sorted(prices):
+        vendor = (cat.get(str(iid)) or {}).get("sell_price") or 0
+        if vendor >= 100 and new.get(iid):
+            pps = w.posts_per_sale({"new_d": new[iid], "sold_d": sold.get(iid, 0)})
+            if pps > 1.05:
+                posts[iid] = pps
+    lines += ["-- 2-hour postings per sale (units posted / units sold), items with vendor price >= 1s.",
+              f"-- Forever deposit: {w.DEPOSIT_2H:.0%} of vendor price per posting, refunded on sale.",
+              "KiwiFarmPosts = {"]
+    lines += [f"\t[{iid}] = {v:.1f}," for iid, v in posts.items()]
+    lines.append("}")
     Path(args.out).write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(f"wrote {args.out}: {len(prices)} items")
+    print(f"wrote {args.out}: {len(prices)} items, {len(posts)} with postings per sale")
 
 
 if __name__ == "__main__":

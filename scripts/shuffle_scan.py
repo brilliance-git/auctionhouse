@@ -16,6 +16,12 @@ Reagents with no AH price and no recipe (BoP raid mats, quest items) make the re
 
 Everything is per craft: a recipe that makes 4 counts 4 units of value against one set of reagents.
 
+AH fees, per unit sold: the 5% cut, plus the 2-hour deposits lost on postings that expire unsold
+(Forever: 5% of the vendor price per posting, refunded on sale; wowapi.ah_net). Postings per sale
+= units posted / units sold per day in that market. Disenchant mats have a 1c vendor price, so
+their deposit is ~0; gear with a high vendor price pays more. The fees column shows the chosen
+route's fees per craft.
+
 Routes (the one with the best g/h is chosen):
   de      expected disenchant mats (chance x mean qty, disenchant.py) x their price after the
           5% cut. Blue gear gives one shard (plus 1.3% Nexus Crystal at 56+); green gives
@@ -129,19 +135,27 @@ def evaluate(r, pr, args):
     if out.get("item_class") in ("Armor", "Weapon") and out.get("inventory_type") not in NO_DE:
         mats = disenchant.expected(out.get("quality"), out.get("level") or 0, out.get("item_class") == "Weapon")
         if mats:
-            val, cap, detail = 0, supply, []
+            val, cap, detail, fees = 0, supply, [], 0
             for name, units in mats:
                 units *= n
-                m = market.get(pr.ids.get(name)) or {}
-                p = (m.get("price") or 0) * CUT
+                mid = pr.ids.get(name)
+                m = market.get(mid) or {}
+                gross = m.get("price") or 0
+                p = max(w.ah_net(gross, (cat.get(str(mid)) or {}).get("sell_price"), m), 0) if gross else 0
+                fees += (gross - p) * units
                 val += p * units
                 if units >= 0.2:       # main results only; a 5% shard doesn't cap the craft
                     cap = min(cap, (m.get("sold_d") or 0) * share / units)
                 detail.append((name, units, p))
             res["routes"]["de"] = (val, cap, detail)
+            res.setdefault("fees", {})["de"] = fees
     m = market.get(r["item"])
     if m and m["price"] and (out.get("is_stackable") or args.gear_ah):
-        res["routes"]["ah"] = (m["price"] * CUT * n, min(supply, m["sold_d"] * share / n), [])
+        net = w.ah_net(m["price"], out.get("sell_price"), m)
+        res["routes"]["ah"] = (net * n, min(supply, m["sold_d"] * share / n),
+                               [("postings per sale; deposit lost per sale", w.posts_per_sale(m),
+                                 w.lost_deposit(out.get("sell_price"), w.posts_per_sale(m)))])
+        res.setdefault("fees", {})["ah"] = (m["price"] - net) * n
     best = None
     for k in res["routes"]:
         b = route_stats(res, k, args)
@@ -157,7 +171,7 @@ def route_stats(res, k, args):
     secs = args.cast + (args.de_cast if k == "de" else 0)
     per_h = min(3600 / secs, cap / args.hours_per_day)
     return {"route": k, "value": val, "profit": profit, "cap": cap, "secs": secs,
-            "gph": max(profit, 0) * per_h}
+            "gph": max(profit, 0) * per_h, "fees": res.get("fees", {}).get(k, 0)}
 
 
 def main():
@@ -195,7 +209,11 @@ def main():
                     b = route_stats(x, k, args)
                     extra = "; ".join(f"{u:.2f} {nm} @ {w.gold(p)}" for nm, u, p in x["routes"][k][2])
                     print(f"  route {k:6} value {w.gold(b['value']):>12}  profit {w.gold(b['profit']):>12}  "
-                          f"cap/day {b['cap']:.0f}  g/h {b['gph'] / 10000:.1f}  {extra}")
+                          f"fees {w.gold(b['fees']):>10}  cap/day {b['cap']:.0f}  g/h {b['gph'] / 10000:.1f}  {extra}")
+                if {"ah", "de"} <= set(x["routes"]):
+                    a, d = route_stats(x, "ah", args), route_stats(x, "de", args)
+                    print(f"  AH fees saved by disenchanting instead of posting the item: "
+                          f"{w.gold(a['fees'] - d['fees'])} per craft")
         return
 
     rows = []
@@ -217,16 +235,18 @@ def main():
     print(f"Horde AH, prices = median of the last {n} snapshots. share {args.share:.0%}, "
           f"min margin {args.min_margin:.0%}. {len(rows)} profitable recipes. Values are per craft.")
     print(f"{'#':>3} {'crafted item':32} {'profession':14} {'ilv':>3} {'qual':4} {'cost':>12} {'route':6} "
-          f"{'value':>12} {'profit':>12} {'margin':>6} {'crafts/d':>8} {'min/d':>6} {'g/h':>7}")
+          f"{'value':>12} {'fees':>10} {'profit':>12} {'margin':>6} {'crafts/d':>8} {'min/d':>6} {'g/h':>7}")
     for i, (x, b) in enumerate(rows[:args.top], 1):
         cap = "-" if math.isinf(b["cap"]) else f"{b['cap']:.0f}"
         mins = "-" if math.isinf(b["cap"]) else f"{b['cap'] * b['secs'] / 60:.0f}"
         name = x["name"] + (f" x{x['n']:g}" if x["n"] > 1 else "")
         print(f"{i:>3} {name[:32]:32} {x['prof'][:14]:14} {x['level']:>3} {(x['quality'] or '')[:4]:4} "
-              f"{w.gold(x['cost']):>12} {b['route']:6} {w.gold(b['value']):>12} {w.gold(b['profit']):>12} "
+              f"{w.gold(x['cost']):>12} {b['route']:6} {w.gold(b['value']):>12} {w.gold(b['fees']):>10} {w.gold(b['profit']):>12} "
               f"{b['profit'] / x['cost'] * 100:>5.0f}% {cap:>8} {mins:>6} {b['gph'] / 10000:>6.1f}g")
     print(f"g/h = profit x min(3600 / {args.cast:g} s per craft (+{args.de_cast:g} s to disenchant), "
-          f"crafts/d / {args.hours_per_day:g} h a day). min/d = crafting time that fills the daily cap.")
+          f"crafts/d / {args.hours_per_day:g} h a day). min/d = crafting time that fills the daily cap.\n"
+          f"value is after fees: the 5% AH cut and 2-hour deposits ({w.DEPOSIT_2H:.0%} of vendor price) lost on "
+          f"postings that expire.")
 
 
 if __name__ == "__main__":

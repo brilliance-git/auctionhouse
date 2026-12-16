@@ -189,6 +189,13 @@ SHARE = 0.10           # share of an item's daily sales one seller can expect to
 HOURS_PER_DAY = 1.0    # hours a day spent on one activity; an AH market's daily share is
                        # spread over them, so g/h = min(your rate, share x sold/day / hours) x net
 
+# AH deposit, WoW Forever, confirmed from an in-game sale mail (2026-12-16): 3 Runecloth (vendor 4s
+# each) cost a 60c deposit = 5% of vendor price x quantity, and the deposit came back with the sale.
+# The rate is taken as the 2-hour listing's (the repo always assumes 2-hour listings).
+# So a deposit only costs you on listings that expire unsold.
+DEPOSIT_2H = 0.05
+MAX_POSTS = 24         # cap on postings per sale for items that hardly sell
+
 DATA = Path(__file__).with_name("data")
 
 
@@ -278,6 +285,27 @@ def market(snaps, ids=None):
             "listed": len(mins) / len(snaps), "hours": hours, "rows": e["rows"],
         }
     return out
+
+
+def posts_per_sale(m):
+    """Estimated 2-hour postings per unit sold: units posted per day / units sold per day in the
+    market (all sellers, every duration; an estimate), between 1 and MAX_POSTS."""
+    if not m or m.get("new_d") is None:
+        return 1.0                       # no posting data: assume it sells first time
+    if not m.get("sold_d"):
+        return MAX_POSTS
+    return min(max(m["new_d"] / m["sold_d"], 1.0), MAX_POSTS)
+
+
+def lost_deposit(vendor_unit, posts):
+    """Expected deposit lost per unit sold (copper): each expired 2-hour posting forfeits
+    DEPOSIT_2H x vendor price; the posting that sells gets its deposit back."""
+    return DEPOSIT_2H * (vendor_unit or 0) * (posts - 1)
+
+
+def ah_net(price, vendor_unit, m):
+    """What one unit sold on the AH really pays: price after the 5% cut, minus lost deposits."""
+    return price * AH_CUT - lost_deposit(vendor_unit, posts_per_sale(m))
 
 
 def cli(main, *args):

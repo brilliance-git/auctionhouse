@@ -282,6 +282,16 @@ do
   api.GetAuctionPriceByItemLink = nil
   api.GetAuctionPriceByItemID, api.GetAuctionAgeByItemID = byID, ageByID
   assert(check():find("DE ~19000, vendor 100, AH 38000 (copper)", 1, true), "no by-link: item by ID")
+  -- (2.26-ah12) lost 2-hour deposits: item 900003 (vendor 100c), 3 postings per sale -> 2 x 5% x 100 = 10c
+  local before = check()
+  local ahBefore = tonumber(strmatch(before, "AH (%d+) %(copper%)"))
+  KiwiFarmPosts = { [900003] = 3.0 }
+  s = check()
+  KiwiFarmPosts = nil
+  assert(ahBefore and s:find("AH "..(ahBefore - 10).." (copper), after 10 lost in 2-hour deposits", 1, true), "deposit: "..s)
+  KiwiFarmPosts = { [900003] = 1.0 }
+  assert(check():find("AH "..ahBefore.." (copper) ->", 1, true), "one posting per sale: no deposit lost")
+  KiwiFarmPosts = nil
   -- (2.26-ah10) the value is the weighted average over every result. A green ilvl 60 armor piece:
   -- 75% 1-2 Illusion Dust, 20% 1-2 Greater Eternal Essence, 5% Large Brilliant Shard.
   MOCK_ITEMS[900004] = {"Test Gloves", 2, 100, 60, 4, 4, 2, "INVTYPE_HAND"}
