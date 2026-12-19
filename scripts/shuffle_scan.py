@@ -133,7 +133,7 @@ def evaluate(r, pr, args):
         return res
     # supply cap (crafts/day) from AH-bought reagents
     supply = min([market[i]["sold_d"] * share / q for i, q, c, s in parts
-                  if s == "AH" and market.get(i)] + [args.max_crafts or math.inf])
+                  if s == "AH" and q and market.get(i)] + [args.max_crafts or math.inf])
     if out.get("sell_price"):
         res["routes"]["vendor"] = (out["sell_price"] * n, supply, [])
     if out.get("item_class") in ("Armor", "Weapon") and out.get("inventory_type") not in NO_DE:
