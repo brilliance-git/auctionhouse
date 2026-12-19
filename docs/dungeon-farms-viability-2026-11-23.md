@@ -62,7 +62,7 @@ a 12- and a 15-minute variant, the better one is shown.
 | reliable | Uldaman: back-door loop (15 min) | 23 / 37 | Elites 41–47 |
 | reliable | The Drowned City: full clear (10 min) | 21 / 32 | Elites 35–40 (gap 20+) |
 | reliable | SM Armory / Library / Graveyard | 17 / 14 / 11 | Low-level mobs |
-| reliable | Razorfen Kraul / City of Dalaran (estimated) / Ruins of Lordaeron | 14 / 13 / 8 | Low-level mobs |
+| reliable | Razorfen Kraul / City of Dalaran (estimated) / Ruins of Lordaeron | 14 / 13 / 8 | Low-level mobs. **Razorfen Kraul measured 31–34 on 2026-12-19** (2 runs, `farm-log.md`) |
 | reliable | Sunken Temple: Spawn of Hakkar only | 6 / 8 | One level 50–51 elite |
 | maybe | **Dire Maul East: Pusillin + lashers + Alzzin (12 min)** | **56** / 86 | Non-elite, melee-only level-54 lashers: the best mob type for rage. Alzzin and Lethtendris cast |
 | maybe | Blackrock Depths: entrance loop (12 min) | 34 / 54 | Only the lower-level front wings (mobs ~50–54); caster packs elsewhere |
@@ -132,12 +132,12 @@ All are out-levelled at 60, so they're "reliable" and clear faster (~8–12 min,
 | Uldaman: back-door loop with Archaedas (15 min) | 23 / 37 | real drop tables |
 | The Drowned City: full clear (10 min) | 21 / 32 | real drop tables |
 | SM Armory / Library / Graveyard | 17 / 14 / 11 | real drop tables |
-| Razorfen Kraul (full) | 14 / 21 | real drop tables |
+| Razorfen Kraul (full) | 14 / 21 | real drop tables; **measured 31–34 on 2026-12-19** (2 runs, `farm-log.md`) |
 | City of Dalaran (full) | 13 / 21 | estimated: Wowhead has no data |
 | Ruins of Lordaeron (full) | 8 / 11 | real drop tables |
 | Sunken Temple: Spawn of Hakkar only | 6 / 8 | |
 
-None beats Krol'dok (~50). Anything under ~15 g/h (SM Library and Graveyard, Razorfen Kraul,
+None beats Krol'dok (~50). Anything under ~15 g/h (SM Library and Graveyard,
 City of Dalaran, Ruins of Lordaeron, Spawn of Hakkar) isn't worth a lockout slot while Krol'dok
 is available. They're kept in the ranking for comparison. Maraudon is covered by the Princess
 loop and Alcaz Prison by its full clear.

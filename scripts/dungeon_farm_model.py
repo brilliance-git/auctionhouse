@@ -412,7 +412,7 @@ ROUTES = [
       (["Aggem Thorncurse", "Death Speaker Jargba", "Overlord Ramtusk", "Agathelos the Raging", "Roogug",
         "Charlga Razorflank"], 30, 10,
        "Roogug > Aggem > Jargba > Ramtusk > Agathelos > Charlga"), None,
-      notes="Blind Hunter and Earthcaller Halmgar (rares) not counted"),
+      notes="Blind Hunter and Earthcaller Halmgar (rares) not counted. Measured 31-34 g/hr on 2026-12-19 (docs/farm-log.md)"),
     R("Ruins of Lordaeron at 60: full clear", "reliable", "Mobs 15-20", 21, 18,
       (["Witherfang", "The Baron", "The Abandoned", "Bjork", "Viktor the Vile", "Rath'mael"], 30, 8,
        "Witherfang > The Baron > The Abandoned > Bjork > Viktor the Vile > Rath'mael (order assumed)"), None,

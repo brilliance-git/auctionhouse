@@ -154,7 +154,9 @@ Heart (Charlga 40%), Small Scroll. None has ever been listed.
   (~24)**.
 - The Cathedral has the one real upside: its Scarlet Chestpiece and Scarlet Gauntlets drops are
   BoE and sell for ~35g and ~5.8g on the AH, if those thin markets take them.
-- RFK, SM Library and SM Graveyard (11–14) aren't worth a lockout slot while Krol'dok is
+- **RFK was measured at 31–34 g/hr on 2026-12-19** (2 runs, `farm-log.md`), over double the ~14 modelled
+  here. Measured per hour at vendor prices: boss blues 10.6g, greys 6.0g, coin 5.8g.
+- SM Library and SM Graveyard (11–14) aren't worth a lockout slot while Krol'dok is
   available.
 - **Still not backed by real drops:** City of Dalaran only (see section 6).
 
@@ -183,7 +185,7 @@ list, only quests and guides, so it can't be backed by real drops. It stays on e
 | *Zul'Farrak: graveyard + pyramid (15 min)* | *39 / 55* | | real tables |
 | *SM Cathedral: mass pull (12 min)* | *26 / 33* | | real tables |
 | *Razorfen Downs: full clear (12 min)* | *24 / 37* | | real tables |
-| **Razorfen Kraul: full clear (10 min)** | **14 / 21** | 14 / 22 (Roogug estimated) | **real tables** |
+| **Razorfen Kraul: full clear (10 min)** | **14 / 21** (measured 31–34, 2026-12-19) | 14 / 22 (Roogug estimated) | **real tables** |
 | City of Dalaran: full clear (10 min) | 13 / 21 | unchanged | **estimated (no Wowhead data)** |
 | **Ruins of Lordaeron: full clear (8 min)** | **8 / 11** | 10 / 14 (7 bosses estimated) | **real tables** |
 

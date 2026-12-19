@@ -62,7 +62,7 @@ disenchanting for Krol'dok, ZF and Uldaman, so the median column matters. Run
 | SM Cathedral mass pull (12 min) | reliable | 10.3 | 9.6 | 12.6 | 28.8 | ~28 | Disenchant |
 | The Drowned City full clear (10 min) | reliable | 6.8 | 14.3 | 14.1 | 23.6 | ~24 | Mixed: vendor the ilvl 39–40 blues |
 | SM Armory full clear (12 min) | reliable | 11.1 | 3.2 | 4.6 | 18.1 | ~18 | Coin is most of it |
-| Razorfen Kraul, City of Dalaran, SM Library, SM Graveyard, Ruins of Lordaeron | reliable | 2–7 | – | – | 8–16 | – | Vendor; not worth the time |
+| Razorfen Kraul, City of Dalaran, SM Library, SM Graveyard, Ruins of Lordaeron | reliable | 2–7 | – | – | 8–16 | – | Vendor; not worth the time, except Razorfen Kraul: **measured 31–34 on 2026-12-19** (2 runs, `farm-log.md`) |
 | **Dire Maul East: Pusillin + lashers + Alzzin (12 min)** | **maybe** | 3.9 | 38.0 | 65.3 | **85.6** | **~97** | **Disenchant** |
 | BRD entrance loop (12 min) | maybe | 7.2 | 25.5 | 15.0 | 33.6 | 33.6 | Vendor |
 | Alcaz Prison full clear (15 min) | maybe | 8.3 | 23.4 | 14.2 | 29.1 | 29.1 | Vendor |
