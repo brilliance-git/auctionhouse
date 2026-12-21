@@ -1,5 +1,11 @@
 # Kiwi Farm
 
+## 2.26-ah14 (2026-12-21, modified copy for the auctionhouse repo)
+
+- **The disenchant row shows the most likely result's value again**: its average quantity x its AH price, the same result the left text names. A green ilvl 56-60 chest like Hyena Hide Jerkin showed ~1.17g, almost all of it the 20% chance of 1-2 Greater Eternal Essence (~94s), while the 1-2 Illusion Dust you usually get is worth ~19-25s. The verdict and colour use this value too, so the row only turns green when the result you usually get beats vendoring or selling: no more disenchanting at a loss and hoping for the rarer roll.
+- `/kfarm de check` still prints the weighted average over every result next to it ("average over every result ~X", `>=` if a rarer result has no price) when the item has more than one possible result.
+- The source tag counts only the most likely result's price (and the item's own AH price), since no other material's price is used.
+
 ## 2.26-ah13 (2026-12-16, modified copy for the auctionhouse repo)
 
 - Fixes the tooltip stutter on the Auction House. AH tooltips have no Sell Price line, so the disenchant row waited one frame for it on every refresh; the AH refreshes its tooltip many times a second, so the row dropped out and came back and the tooltip jumped. Once a tooltip has shown an item with no Sell Price line, its refreshes add the row at once (forgotten when the tooltip hides).
