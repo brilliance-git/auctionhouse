@@ -59,7 +59,7 @@ Green, blue and epic **armor and weapons** get one extra tooltip row, right unde
 (bags, links in chat, loot, anywhere the game shows an item tooltip). It's a two-column row,
 like Auctionator's:
 
-    Disenchant (Large Brilliant Shard)              2g 30s 53c     (coin icons in game)
+    Disenchant (Large Brilliant Shard)              1g 71s 00c     (coin icons in game)
 
 - **Left: the most likely result.** The single highest-chance result for the item's quality and
   item level, with its quantity: `Disenchant (Large Brilliant Shard)`,
@@ -68,10 +68,11 @@ like Auctionator's:
   item on the AH pays more. The rule: the highest of the DE value (below), the vendor price and
   the item's own AH price. Values within 5% of the best count as a tie, and a tie goes to the
   least effort: Vendor, then AH, then Disenchant.
-- **Right: the weighted average** (2.26-ah10): every possible result x its chance x its average
-  quantity x its AH price, added up. A rare high roll counts only at its chance: the 1.3% Nexus
-  Crystal (~50g) adds ~0.65g to a 56+ blue, not 50g. If the most likely result has no AH price,
-  the item gets no row; if only a rarer one has none, it counts as 0 and the value shows `>=`.
+- **Right: the most likely result's value** (2.26-ah14): its average quantity x its AH price, so
+  `Disenchant (1-2 Illusion Dust)` shows 1.5 dust. Rarer results don't count: a 20% Greater Eternal
+  Essence or a 1.3% Nexus Crystal doesn't lift the row. `/kfarm de check` also prints the weighted
+  average over every result (each result x its chance x its average quantity x its AH price; `>=` if
+  a rarer result has no price). If the most likely result has no AH price, the item gets no row.
 - The disenchant tables (dust, essence and shard by quality and item level, armor and weapons apart
   for greens) are one commented table near the top of the "Disenchant or sell?" block in
   `KiwiFarm.lua`, with their sources, so they're easy to fix.

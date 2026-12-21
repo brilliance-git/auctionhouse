@@ -1470,7 +1470,7 @@ end
 
 -- ============================================================================
 -- Disenchant or sell? (added in 2.26-ah5; hooks, placement and /kfarm de check in 2.26-ah6; Auctionator prices in 2.26-ah8)
--- A tooltip line on green, blue and epic armor and weapons: the disenchant's weighted average value,
+-- A tooltip line on green, blue and epic armor and weapons: the most likely disenchant result's value,
 -- vendor price, the item's own Horde AH price, and which of the three pays most. Every
 -- AH price (the materials' and the item's) comes from Prices.lua (KiwiFarmPrices).
 -- /kfarm de lists the bag items worth disenchanting. The functions hang off FarmLog
@@ -1655,10 +1655,11 @@ do
 			config.deTag and "on" or "off", tostring(FarmLog.DERepostSecs()), tostring(FarmLog.DETimeGph())) )
 	end
 
-	-- disenchant value in copper: the weighted average over every result, chance x mean quantity x
-	-- AH price; true when a rarer result had no price and counted as 0 (the value is then a lower
-	-- bound); and the materials { {id, chance, qty, price, source, age} }. nil and the reason if not
-	-- disenchantable or the most likely result has no price.
+	-- (2.26-ah14) disenchant value in copper: the most likely result's mean quantity x its AH price;
+	-- false (never a lower bound); the materials { {id, chance, qty, price, source, age} }; the
+	-- weighted average over every result (chance x mean quantity x AH price, for /kfarm de check);
+	-- and true when a rarer result had no price and counted as 0 in that average. nil and the
+	-- reason if not disenchantable or the most likely result has no price.
 	function FarmLog.DisenchantValue(quality, ilvl, isWeapon)
 		local tiers = DE[quality]
 		if not (tiers and ilvl and ilvl >= tiers.min) then
@@ -1680,7 +1681,11 @@ do
 			if not likely or r[2] > likely.chance then likely = mats[#mats] end
 			if p then value = value + r[2] * qty * p else partial = true end
 		end
-		if likely and likely.price then return floor(value + 0.5), partial, mats end
+		-- (2.26-ah14) the row shows the most likely result's value: what you'd usually get. The
+		-- weighted average (and whether it's a lower bound) is returned too, for /kfarm de check.
+		if likely and likely.price then
+			return floor(likely.qty * likely.price + 0.5), false, mats, floor(value + 0.5), partial
+		end
 		if likely then
 			return nil, format("no AH price for the most likely result (%s): no Auctionator scan within maxage and not in Prices.lua", MAT_NAMES[likely.id] or tostring(likely.id))
 		end
@@ -1693,10 +1698,12 @@ do
 		local function add(src, a)
 			if src=='Atr' then atr, age = atr + 1, max(age, a or 0) elseif src=='file' then file = file + 1 end
 		end
-		-- (2.26-ah10) every priced material: the weighted average uses all of their prices
+		-- (2.26-ah14) only the most likely material: the row's value uses no other material's price
+		local likely
 		for _, m in ipairs(r.mats) do
-			if m.price then add(m.source, m.age) end
+			if not likely or m.chance > likely.chance then likely = m end
 		end
+		if likely then add(likely.source, likely.age) end
 		if r.ah then add(r.ahSource, r.ahAge) end
 		if atr>0 and file>0 then return 'mix' end
 		if atr>0 then return age>=1 and format("Atr %dd", floor(age)) or 'Atr' end
@@ -1717,7 +1724,7 @@ do
 		if not (quality>=2 and quality<=4) then
 			return nil, format("wrong quality: %s is not green, blue or epic (2-4)", tostring(quality))
 		end
-		local de, partial, mats = FarmLog.DisenchantValue(quality, ilvl, classID==2)
+		local de, partial, mats, avg, avgPartial = FarmLog.DisenchantValue(quality, ilvl, classID==2)
 		if not de then return nil, partial end -- partial holds the reason here
 		local ah, ahSource, ahAge, deposit, repost, sellChance
 		vendor = vendor or 0
@@ -1747,7 +1754,7 @@ do
 		else
 			verdict = 'Disenchant'
 		end
-		local r = { de = de, partial = partial, vendor = vendor, ah = ah, verdict = verdict,
+		local r = { de = de, partial = partial, avg = avg, avgPartial = avgPartial, vendor = vendor, ah = ah, verdict = verdict,
 			mats = mats, ahSource = ahSource, ahAge = ahAge, deposit = deposit, repost = repost,
 			sellChance = sellChance }
 		r.tag = SourceTag(r)
@@ -1786,7 +1793,7 @@ do
 	-- The tooltip row (2.26-ah8), one AddDoubleLine styled like Auctionator's rows:
 	--   left  "Disenchant (Large Brilliant Shard)": green when disenchanting is the best option
 	--         by the verdict rule, grey when vendor or AH pays more; "[Atr]" etc. with /kfarm de tag on
-	--   right the weighted average value with coin icons (2.26-ah10; ">= " when a rarer result is unpriced)
+	--   right the most likely result's value with coin icons (2.26-ah14; /kfarm de check also shows the average)
 	-- The left text always starts with one of the two ROW_MARKS: that's how the row is found
 	-- again (dedupe).
 	local COLOR_DE, COLOR_NOT_DE = "|cFF1EFF00", "|cFF9D9D9D"
@@ -1993,8 +2000,10 @@ do
 			tostring(bindType), tostring(sellPrice)) )
 		local r, why = Evaluate(link)
 		if r then
-			print( format("%sDE %s%d, vendor %d, AH %s (copper)%s -> best: %s. Row: %s", P, r.partial and ">=" or "~", r.de,
-				r.vendor, r.ah and tostring(r.ah) or "none",
+			-- (2.26-ah14) the weighted average too, when there's more than one possible result
+			local avgText = (#r.mats > 1 and r.avg) and format(" (average over every result %s%d)", r.avgPartial and ">=" or "~", r.avg) or ""
+			print( format("%sDE %s%d%s, vendor %d, AH %s (copper)%s -> best: %s. Row: %s", P,
+				r.partial and ">=" or "~", r.de, avgText, r.vendor, r.ah and tostring(r.ah) or "none",
 				r.deposit and format(", after %d lost deposits and %d reposting time (sells on %d%% of 2-hour postings)",
 					r.deposit, r.repost or 0, floor(r.sellChance * 100 + 0.5)) or "",
 				r.verdict, (FarmLog.DisenchantCacheClear() or table.concat({FarmLog.DisenchantRow(link)}, " || "))) )

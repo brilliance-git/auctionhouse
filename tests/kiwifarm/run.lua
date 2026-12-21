@@ -308,27 +308,32 @@ do
   KiwiFarmPosts = { [900003] = 1.0 }
   assert(check():find("AH "..ahBefore.." (copper) ->", 1, true), "one posting per sale: no deposit lost")
   KiwiFarmPosts = nil
-  -- (2.26-ah10) the value is the weighted average over every result. A green ilvl 60 armor piece:
+  -- (2.26-ah14) the value is the most likely result's; check also prints the average. A green ilvl 60 armor piece:
   -- 75% 1-2 Illusion Dust, 20% 1-2 Greater Eternal Essence, 5% Large Brilliant Shard.
   MOCK_ITEMS[900004] = {"Test Gloves", 2, 100, 60, 4, 4, 2, "INVTYPE_HAND"}
   local ILL, GET, LBRIL = 16204, 16203, 14344
   local keepMats = { [ILL] = KiwiFarmPrices[ILL], [GET] = KiwiFarmPrices[GET], [LBRIL] = KiwiFarmPrices[LBRIL] }
   ATR.price, ATR.age = {}, {}
   KiwiFarmPrices[ILL], KiwiFarmPrices[GET], KiwiFarmPrices[LBRIL] = 1000, 9000, 50000
-  -- .75 x 1.5 x 1000 + .20 x 1.5 x 9000 + .05 x 1 x 50000 = 1125 + 2700 + 2500
+  -- the dust: 1.5 x 1000; the average .75 x 1.5 x 1000 + .20 x 1.5 x 9000 + .05 x 1 x 50000 = 6325
   s = check("de check item:900004")
-  assert(s:find("DE ~6325, vendor 100", 1, true), "weighted average: "..s)
+  assert(s:find("DE ~1500 (average over every result ~6325), vendor 100", 1, true), "most likely + average: "..s)
   assert(not s:find(">=", 1, true), "every result priced: not a lower bound")
+  -- the verdict uses the likely value: an item AH-priced at 3000 beats the dust (1500), though not the average
+  local keepG = KiwiFarmPrices[900004]
+  KiwiFarmPrices[900004] = 3000
+  assert(check("de check item:900004"):find("-> best: Sell on AH", 1, true), "verdict on the likely value")
+  KiwiFarmPrices[900004] = keepG
   -- the dust from Auctionator, the rarer results from Prices.lua: the tag is [Atr], not [mix]
   ATR.price[ILL], ATR.age[ILL] = 2000, 0 -- (the tag is on since the [Atr 2d] case above)
   s = check("de check item:900004")
-  assert(s:find("DE ~7338", 1, true), "dust from Atr: .75 x 1.5 x 1900 + 2700 + 2500: "..s)
-  assert(s:find("[mix]", 1, true), "tag from every priced material: "..s)
+  assert(s:find("DE ~2850 (average over every result ~7338)", 1, true), "dust from Atr: 1.5 x 1900: "..s)
+  assert(s:find("[Atr]", 1, true) and not s:find("[mix]", 1, true), "tag from the likely material only: "..s)
   -- a rarer result unpriced: counted as 0, shown as a lower bound
   ATR.price[ILL] = nil
   KiwiFarmPrices[LBRIL] = nil
   s = check("de check item:900004")
-  assert(s:find("DE >=3825", 1, true), "unpriced shard counts 0, lower bound: "..s)
+  assert(s:find("DE ~1500 (average over every result >=3825)", 1, true), "unpriced shard: average is a lower bound, row isn't: "..s)
   KiwiFarmPrices[LBRIL] = 50000
   -- the most likely result unpriced, rarer ones priced: no row
   KiwiFarmPrices[ILL] = nil
