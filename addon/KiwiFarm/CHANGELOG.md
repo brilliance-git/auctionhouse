@@ -1,5 +1,12 @@
 # Kiwi Farm
 
+## 2.26-ah15 (2026-12-28, modified copy for the auctionhouse repo)
+
+- **Shuffle tracking.** `/kfarm shuffle` starts (or marks) a session as a shuffle. "You create: ..." messages are recorded as crafts in `crafted`, not as loot. Every disenchant is linked to the bag item the cast locked and to the loot window it opened, and kept in the session's `de` list (item, time, materials) with the item's quality, item level and class in `deItems`.
+- **Disenchant odds.** Every disenchant, in a session or not, also adds to `deStats` (per item: casts; per material: casts that gave it and units), which goes into every `/kfarm export`. `scripts/kiwifarm_disenchants.py` compares it with the disenchant table.
+- `scripts/kiwifarm_report.py` values shuffle sessions by the change in gold plus bags (in: sale value; out: cost to replace) and lists crafts and each item's disenchant results next to the table.
+- Sessions with only crafts or disenchants are now saved.
+
 ## 2.26-ah14 (2026-12-21, modified copy for the auctionhouse repo)
 
 - **The disenchant row shows the most likely result's value again**: its average quantity x its AH price, the same result the left text names. A green ilvl 56-60 chest like Hyena Hide Jerkin showed ~1.17g, almost all of it the 20% chance of 1-2 Greater Eternal Essence (~94s), while the 1-2 Illusion Dust you usually get is worth ~19-25s. The verdict and colour use this value too, so the row only turns green when the result you usually get beats vendoring or selling: no more disenchanting at a loss and hoping for the rarer roll.

@@ -86,12 +86,15 @@ BAGS = { [118]=5 }
 C_Container = { GetContainerNumSlots=function(bag) return bag==0 and 20 or 0 end,
   GetContainerItemInfo=function(bag, slot)
     local i = 0
-    for id, n in pairs(BAGS) do i = i + 1; if i==slot then return {stackCount=n, itemID=id} end end
+    for id, n in pairs(BAGS) do i = i + 1; if i==slot then return {stackCount=n, itemID=id, isLocked=(id==LOCKED) or nil, hyperlink="item:"..id} end end
   end }
 LOOT = {}
 function GetNumLootItems() return #LOOT end
 function GetLootSourceInfo(slot) return LOOT[slot].guid end
 function GetLootSlotLink(slot) return LOOT[slot].link end
+function GetLootSlotInfo(slot) return nil, LOOT[slot].name, LOOT[slot].qty or 1 end
+LOOT_ITEM_CREATED_SELF = "You create: %s."
+LOOT_ITEM_CREATED_SELF_MULTIPLE = "You create: %sx%d."
 function GetLootSlotType(slot) return LOOT[slot].link and 1 or 2 end
 TARGET = nil
 function UnitGUID(unit) if unit=="player" then return "Player-1" end if unit=="target" then return TARGET end end

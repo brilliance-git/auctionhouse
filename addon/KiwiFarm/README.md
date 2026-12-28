@@ -179,6 +179,34 @@ trash, loot by source, consumables used, items in your bags that the log missed,
 row for `docs/farm-log.md`. `--zones` estimates how many runs a farm needs before its g/hr is
 within 10% (at 95% confidence).
 
+## How to record a shuffle (2.26-ah15)
+A shuffle (craft, then disenchant) spends materials, so the farm total (coin + loot) would
+count the disenchant results and ignore what they cost. A shuffle session is valued by the
+change in gold plus bags instead: items that came in at what they sell for, items that went out
+at what they cost to replace.
+1. Put the materials in your bags (or buy them during the session), then `/kfarm shuffle`. It
+   starts a session, or marks the open one, as a shuffle.
+2. Craft and disenchant as normal. Every "You create: ..." is recorded as a craft (not as
+   loot), and every disenchant with the item it was cast on (name, quality, item level, armor or
+   weapon) and what it gave. Take your AH mail during the session so bought materials count.
+3. **`/kfarm finish` before you post the results:** items on the AH have left your bags and
+   count as gone.
+4. Export and run the report as above: it adds a shuffle section (crafts, each item's
+   disenchant results next to the disenchant table, gold + bags line by line) and its net and
+   g/h use the gold + bags total.
+
+**Disenchant odds.** Every disenchant is also added to a running total per item, in a session or
+not, and it goes into every `/kfarm export`. Over many casts this checks the disenchant table,
+most of which is Classic and unconfirmed on Forever:
+```sh
+python3 scripts/kiwifarm_disenchants.py KiwiFarm.lua    # or export.txt; --items lists every item
+```
+It groups casts by quality and item-level band and shows each material's share of casts with a
+95% interval next to the table's chance, marking rows where the table falls outside it.
+How the item is found: the bag item that the Disenchant cast locks, and the loot window that
+opens within 10 seconds of the cast. An interrupted cast, another spell or a corpse's loot
+window records nothing.
+
 ## Limits
 - On Forever the client hides unit IDs, so the original per-mob kill list stays empty and kills
   are only counted. If the loot-source table also comes out empty, Forever hides loot sources
