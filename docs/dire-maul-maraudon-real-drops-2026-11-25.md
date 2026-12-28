@@ -68,6 +68,11 @@ all trash drops:
 | DMN | King Gordok / Captain Kromcrush / Stomper Kreeg | 2.19 / 1.00 / 0.72 | 60–63 | 5% / 19% / 16% |
 
 ## 3. Updated loops (conservative / anchored g/h)
+> **Correction (2026-12-28):** the DME rows used a Living Essence rate of 20% per lasher with no source.
+> Wowhead Forever's Whip Lasher (non-elite, 10,508 kills) shows **5.6%**, and Heart of the Wild 21.8%, not
+> 27%. The elite Phase Lashers drop Living Essence 23.4% of the time. The model now uses the Whip Lasher
+> rates; README has the current numbers.
+
 | Loop | Before | Now | Tier |
 |---|---|---|---|
 | Krol'dok at 60 | 50 | **50** (real sell prices) | reliable |
@@ -80,10 +85,11 @@ all trash drops:
 The 12-minute DME loop wins over 15 minutes: Lethtendris adds less than the extra slot costs.
 
 ## 4. Not counted (upside)
-- **Trash greens.** Phase Lashers drop 59% greens per kill, Warpwood Treants 48%, Ironbark
-  Protectors 53%, Gordok Brutes 38%. If the DME route's lashers are Phase Lashers (the
-  Conservatory's Whip Lashers aren't in the list), ~20 a run at the 1.37g vendor floor would
-  add **~20–30 g/h** to DME.
+- **Trash greens** (corrected 2026-12-28). The DME loop's non-elite lashers are Whip Lashers: Wowhead
+  Forever shows 11.5% green gear per kill (9% armor, 2.5% weapons, average item level ~54; 10,508
+  kills). At 40 a run and 5 runs an hour that's ~23 greens, or **~20 g/h** at the 0.85g vendor median.
+  Per kill, the elites drop more greens of all kinds: Phase Lashers 59%, Warpwood Treants 48%, Ironbark
+  Protectors 53%, Gordok Brutes 38%.
   - Trash greens stay excluded everywhere, so dungeons are compared the same way.
 - **Trash patterns:** Warbear Helm (~174g), Living Crown (~42g). Thin markets.
 - **Boss greens sold on the AH** instead of to a vendor (lower quartile ~2.00g vs 1.37g).

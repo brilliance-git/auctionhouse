@@ -2,6 +2,18 @@
 
 > **Update 2026-12-16** (`docs/review-fixes-2026-12-16.md`): 56+ blues no longer double-count the Nexus Crystal, shards are demand-capped, and shard prices have moved.
 
+> **Update 2026-12-28: boss blues are mostly worth more vendored.** The "disenchant 41–50 and 56+"
+> verdict below compares shards with the model's *conservative* vendor value (0.56x the
+> Krol'dok-anchored curve). Both real samples match the anchored curve instead: Krol'dok's blues
+> average 1.24g at ilvl 45.5 (conservative 0.69g), and the Razorfen Kraul log's 10 boss blues
+> (ilvl 32–35) sold for 0.46g each (anchored ~0.53g, conservative ~0.30g). At the anchored curve and
+> 7-day median shard prices (net: Small Radiant 0.78g, Large Radiant 0.94g, Small Brilliant 0.71g,
+> Large Brilliant 1.87g, Nexus Crystal 44.65g), vendoring beats disenchanting at every item level
+> from 39 to 65; the closest is ilvl 56 (2.43g against 2.61g). The scale in the model is unchanged.
+> Also: `--median` prices the shards at the median over the **whole** history (since mid-November),
+> not the last 7 days, so it overstates shards whose price has fallen (Large Radiant 1.75g against a
+> 7-day 0.98g, Large Brilliant 2.76g against 1.97g, before the cut).
+
 **Question:** with current Horde AH shard prices, which dungeons can a level-60 prot warrior
 solo for the most gold per hour? For each dungeon, is it better to vendor the boss blues or
 disenchant them? And how much does the raw coin from mobs add?

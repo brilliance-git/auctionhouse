@@ -150,7 +150,7 @@
 
 - **Mobs:** Whip Lasher — level 54, **non-elite, melee-only** plants in the Conservatory, gathered in two large pulls between pillars (wowcalc, mage). Elemental type, ~1,900 HP (wowclassicdb TBC data).
 - **Why it fits a warrior (inference):** non-elite melee-only = ideal for rage-from-blocks AoE tanking.
-- **Drops:** **Heart of the Wild 27.27%** (Metaforge, VMaNGOS data, "unchanged from Classic"; wowcalc says ~a quarter of kills — consistent). Living Essence (no rate). Low-rate herbs (~1.9% each Silverleaf/Mageroyal/Peacebloom/Earthroot/Briarthorn — wowclassicdb). Herb nodes in same room (Herbalism bonus).
+- **Drops:** **Heart of the Wild 21.8% on Wowhead Forever** (Whip Lasher, 10,508 kills, checked 2026-12-28; Metaforge's VMaNGOS data said 27.27%, "unchanged from Classic"). Living Essence 5.6% (Wowhead Forever, Whip Lasher, 10,508 kills, checked 2026-12-28). Low-rate herbs (~1.9% each Silverleaf/Mageroyal/Peacebloom/Earthroot/Briarthorn — wowclassicdb). Herb nodes in same room (Herbalism bonus).
 - **Classic history:** Blizzard forum post says the warlock lasher farm was "nerfed to worthlessness" in Classic; Forever status unconfirmed. wowcalc flags it "Classic data: not yet confirmed in Forever".
 
 ### 2.7 Stratholme Living — Scarlet side (level 60 candidate)
