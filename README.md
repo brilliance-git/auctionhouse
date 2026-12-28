@@ -84,17 +84,27 @@ updates the docs below; other chats should read them rather than redo the resear
 
 ### Current plan (level 60)
 Ranked by solo viability first, then modelled g/hr (`python3 scripts/dungeon_farm_model.py`).
-Conservative / optimistic figures, re-run 2026-12-16 (`docs/review-fixes-2026-12-16.md`). AH drops
-are demand-capped for farming that loop **1 hour a day** (`--hours-per-day`); farm it longer and
-the AH part shrinks (in brackets: 3 h a day).
+Conservative / optimistic figures, re-run 2026-12-28 on 7 days of Horde AH snapshots. AH drops
+are demand-capped for farming that loop **1 hour a day** (`--hours-per-day`); at 3 h a day every
+figure below is unchanged (each farm's AH drops fit within the cap).
 
 | Role | Farm | Why | Status |
 |---|---|---|---|
-| **Baseline (now "maybe")** | **Krol'dok Stronghold** | ~47 g/hr: **41.2 g/hr from 6 bosses at real sell prices** (BoP blues plus the Expert Campfire blueprint, 4.3%, ~27g) **+ ~8 g/hr trash coin (estimate)**. Mobs 42–45. Ogre Key shortcut. See `docs/kroldok-model-2026-11-23.md` | **first run 2026-12-03: 9.3 g/hr, partial** (1 of 6 bosses; died on a 6-mob pack after Grox, ranged mobs the problem at ilvl ~54). Trash 8.0 g/hr measured. Not trivial solo yet; see `docs/farm-log.md` |
-| **Test first (maybe)** | **Dire Maul East: Pusillin > Zevrim > Hydrospawn > lashers > Alzzin (12 min)** | ~105 / 134 g/hr (3 h a day: ~89 / 119) from real drop tables (Alzzin 1.94 blues, Pusillin 1.35 greens): above Krol'dok on conservative numbers. Non-elite melee lashers suit rage; Alzzin and Lethtendris cast. See `docs/dire-maul-maraudon-real-drops-2026-11-25.md` | not tested solo |
-| **Best reliable** | **Maraudon: Princess loop (12 min)** | ~57 / 80 g/hr (Princess Theradras 1.89 blues). Mobs 44–52. Next: **Zul'Farrak graveyard + pyramid (15 min) ~39 / 55** (real drop tables, `docs/uldaman-zf-sm-real-drops-2026-11-25.md`) | not tested |
-| Other "maybe" | BRD entrance loop (~34 / 54), Alcaz Prison (~29 / 48), Sunken Temple Jammal'an + Ogom (~20 / 30; the balcony trolls drop no blues) | see `docs/dungeon-loops-15min-2026-11-25.md` | not tested |
-| **Unlikely solo (highest value)** | **Stratholme** (Living Willey + Galford ~191 / 219, 3 h a day ~138 / 165, mostly Righteous Orbs at ~7.6g; Undead ziggurats + Ramstein ~105 / 134), LBRS (~77), Shaper's Terrace Nanaya loop (~70), DM North to Gordok (~63), Scholomance (~58) | Boss greens and BoE set pieces from real drop tables. Level 57–62 elite casters, no documented prot-warrior solo. Try one pack first, or come back with raid gear (the first raids opened 9 Dec). See `docs/classic-dungeons-real-drops-2026-11-25.md` | test one pack |
+| **Test first (maybe)** | **Dire Maul East: Pusillin > Zevrim > Hydrospawn > lashers > Alzzin (12 min)** | ~124 / 154 g/hr, of which **~71 is Living Essence** (11 an hour at ~6.4g; Whip Lasher drop rate 5.6%, Wowhead Forever, corrected 2026-12-28 from an unsourced 20%). **Without Living Essence: ~54 / 84.** Only ~31 Living Essence sales a day are certain (~900 estimated); on certain sales alone a 10% share is ~3 an hour, ~19 g/hr, so ~73 conservative. Its price rose from ~25s in November to ~6–7g. Alzzin 1.94 blues, Pusillin 1.35 greens. Non-elite melee lashers suit rage; Alzzin and Lethtendris cast. See `docs/dire-maul-maraudon-real-drops-2026-11-25.md` | **not tested solo** |
+| **Best reliable** | **Maraudon: Princess loop (12 min)** | ~44 / 67 g/hr (Princess Theradras 1.89 blues). Mobs 44–52. Vendor its blues: ilvl 51–55 disenchants into Small Brilliant Shards (~0.71g). Next: **Zul'Farrak graveyard + pyramid (15 min) ~39 / 55** (~41 with an enchanter at 7-day shard medians), SM Cathedral ~26 / 33, Razorfen Downs ~24 / 37, Uldaman ~23 / 37 | not tested |
+| **Measured** | **Razorfen Kraul: full clear (10 min)** | **31–34 g/hr measured over 2 runs** (2026-12-19, `docs/farm-log.md`) against ~14 / 21 modelled. The model counts no trash greys or trash greens for any farm, so every modelled figure here understates what looting everything pays | 2 runs logged |
+| **Baseline (maybe)** | **Krol'dok Stronghold** | ~47 g/hr: **41.2 g/hr from 6 bosses at real sell prices** (BoP blues plus the Expert Campfire blueprint, 4.3%, ~27g) **+ ~8 g/hr trash coin (estimate)**. Mobs 42–45. Ogre Key shortcut. See `docs/kroldok-model-2026-11-23.md` | **first run 2026-12-03: 9.3 g/hr, partial** (1 of 6 bosses; died on a 6-mob pack after Grox, ranged mobs the problem at ilvl ~54). Trash 8.0 g/hr measured. Not trivial solo yet; see `docs/farm-log.md` |
+| Other "maybe" | BRD entrance loop (~33 / 53), Alcaz Prison (~29 / 48), Sunken Temple Jammal'an + Ogom (~20 / 30; the balcony trolls drop no blues) | see `docs/dungeon-loops-15min-2026-11-25.md` | not tested |
+| **Unlikely solo (highest value)** | **Stratholme** (Undead ziggurats + Ramstein ~105 / 134; Living Willey + Galford ~101 / 128, ~62 of it AH drops such as Righteous Orbs), LBRS (~77 / 96), Shaper's Terrace Nanaya loop (~70 / 111), DM North to Gordok (~62 / 100), Scholomance (~58 / 83) | Boss greens and BoE set pieces from real drop tables. Level 57–62 elite casters, no documented prot-warrior solo. Try one pack first, or come back with raid gear (the first raids opened 9 Dec). See `docs/classic-dungeons-real-drops-2026-11-25.md` | test one pack |
+
+**Boss blues: mostly vendor, not disenchant** (finding, 2026-12-28). The conservative column values
+boss blues at 0.56x the Krol'dok-anchored curve, but both real samples match the anchored curve:
+Krol'dok's real blues average 1.24g at ilvl 45.5 (anchored 1.24g, conservative 0.69g), and the
+Razorfen Kraul log's 10 boss blues (ilvl 32–35) sold for 0.46g each (anchored ~0.53g, conservative
+~0.30g). At the anchored curve and 7-day median shard prices, vendoring pays more than disenchanting
+at every item level from 39 to 65 (closest: ilvl 56, 2.43g against 2.61g); at the latest prices
+ilvl 46 and 56 are near-ties. The scale itself is unchanged; let the KiwiFarm disenchant row decide
+item by item. See `docs/disenchant-cross-2026-12-11.md`.
 
 Rules: use normal pull-and-kill only. No pathing, leash or ledge tricks; Blizzard confiscated
 gold and suspended players for the Blackmaw Hold farm (Nov 16–17, 2026). Instances are capped
@@ -104,7 +114,7 @@ at 5 per hour, so any run under 12 minutes uses the full cap.
 | File | What it holds |
 |---|---|
 | `docs/review-fixes-2026-12-16.md` | Full-repo review and its fixes: sales per calendar day (intermittently listed items were overstated up to ~10x), per-craft shuffle maths, gear sales via `taken_qty`, one shared disenchant table, every script on g/h with `--hours-per-day`, Krol'dok down to "maybe". Re-run numbers, and which older docs they change |
-| `docs/disenchant-cross-2026-12-11.md` | Shards vs vendor vs raw coin per soloable farm (`scripts/disenchant_cross.py`, live Horde AH): disenchant 41–50 and 56+ blues, vendor 51–55 (Small Brilliant is cheap). With an enchanter, ZF ~48–63 g/hr rivals Krol'dok (~50); DME rises to ~86–97 ("maybe"); raw coin is only 4–13 g/hr |
+| `docs/disenchant-cross-2026-12-11.md` | Shards vs vendor vs raw coin per soloable farm (`scripts/disenchant_cross.py`, live Horde AH). Its 2026-12-11 verdict (disenchant 41–50 and 56+ blues) rests on the conservative vendor scale; the 2026-12-28 note at the top finds boss blues mostly worth more vendored. Raw coin is only 4–13 g/hr |
 | `docs/farming-gear-2026-11-25.md` | Gear plan for farming at 60 as a solo prot warrior: heal-on-hit and damage-on-block/reflect items, Icy Veins' pre-raid lists adapted for solo farming, buying order, and Horde AH prices for the BoE items, plus a checklist by slot with sources and drop chances (Recovery enchant ~3g in materials, Shield Spike ~9.50g, Valor pieces ~35g for three, Skullflame Shield ~515g, Force Reactive Disk not in the game until Molten Core) |
 | `docs/uldaman-zf-sm-real-drops-2026-11-25.md` | Uldaman, Zul'Farrak, all of SM, Razorfen Downs and Razorfen Kraul at 60 from real Wowhead Forever drop tables: ZF graveyard + pyramid ~39 g/hr (third reliable farm), SM Cathedral ~26, RFD ~24, Uldaman ~23, RFK ~14 (**measured 2026-12-19: 31-34**, see `docs/farm-log.md`), Ruins of Lordaeron ~8; all boss blues BoP. Every farm is real-data except City of Dalaran (no Wowhead data) |
 | `docs/wowhead-drops-classic-4-2026-11-25.md` | Raw Wowhead Forever drop tables for the rest of SM, Razorfen Downs and Razorfen Kraul |

@@ -449,7 +449,9 @@ ROUTES = [
        "Pusillin chase (key) > Zevrim Thornhoof > Hydrospawn > Lethtendris > Conservatory lashers > Alzzin"),
       (["Pusillin", "Zevrim Thornhoof", "Hydrospawn", "Alzzin the Wildshaper"], 40, 12,
        "Pusillin > Zevrim > Hydrospawn > lashers > Alzzin (skip Lethtendris)"),
-      elite=False, drops=(("Living Essence", 0.2, 0), ("Heart of the Wild", 0.27, 0))),
+      # Whip Lasher (non-elite, npc 13022), 10,508 kills on Wowhead Forever, checked 2026-12-28.
+      # The elite Phase Lashers (npc 13196) drop 23.4% / 7.5%, but the loop is the non-elite packs.
+      elite=False, drops=(("Living Essence", 0.056, 0), ("Heart of the Wild", 0.218, 0))),
     R("Blackrock Depths: entrance loop", "maybe",
       "Lower-level front wings (mobs ~50-54); Dark Iron casters in some packs", 56, 53,
       (["Lord Roccor", "Houndmaster Grebmar", "High Interrogator Gerstahn", "Ring of Law (random boss)",
