@@ -160,6 +160,7 @@ scripts/disenchant_cross.py disenchant vs vendor vs raw coin per dungeon farm, s
 scripts/shuffle_scan.py   craft -> disenchant / sell / vendor profit for every recipe, ranked by g/h (demand-capped), offline from data/
 scripts/dungeon_farm_model.py rough level-60 g/h model for every dungeon farm, ranked by solo viability tier (--reasons)
 scripts/kiwifarm_report.py price a KiwiFarm farm log (SavedVariables or /kfarm export) with Horde AH data; --append, --zones, --csv
+scripts/kiwifarm_disenchants.py observed disenchant odds from KiwiFarm (every cast, by quality and item-level band) vs disenchant.py
 scripts/kiwifarm_prices.py write addon/KiwiFarm/Prices.lua (Horde AH prices for the addon's on-screen g/hr)
 scripts/build_addon.py    pack addon/KiwiFarm into dist/KiwiFarm.zip (--prices refreshes the AH prices first)
 addon/KiwiFarm/           KiwiFarm addon source with a per-session, per-run farm log added (install notes inside)

@@ -351,5 +351,79 @@ do
   MOCK_ITEMS[ITEM] = nil
   print("ALL OK auctionator")
 end
+-- shuffles (2.26-ah15): crafts and disenchants
+do
+  local LEGS, SHARD = 900010, 11178
+  MOCK_ITEMS[LEGS] = {"Test Leggings", 3, 1500, 50, 4, 4, 1, "INVTYPE_LEGS"}
+  MOCK_ITEMS[SHARD] = {"Large Radiant Shard", 2, 1}
+  SlashCmdList.KIWIFARM("finish")
+  local before = #(cfg.history or {})
+  SlashCmdList.KIWIFARM("shuffle")
+  assert(cfg.curLog and cfg.curLog.kind=="shuffle", "shuffle session started and marked")
+  -- craft: "You create:" is a craft, not loot
+  ev("CHAT_MSG_LOOT", "You create: "..link(LEGS)..".")
+  BAGS[LEGS] = 1
+  assert(cfg.curLog.crafted[LEGS].qty==1, "craft recorded")
+  assert(not cfg.curLog.items[LEGS], "the crafted item is not loot")
+  ev("CHAT_MSG_LOOT", "You create: "..link(LEGS).."x2.")
+  assert(cfg.curLog.crafted[LEGS].qty==3, "craft x2 recorded")
+  -- disenchant: cast locks the item, succeeds, the loot window opens from the item
+  advance(5)
+  LOCKED = LEGS
+  ev("UNIT_SPELLCAST_START", "player", "cast-1", 13262)
+  advance(3)
+  ev("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-1", 13262)
+  LOCKED = nil; BAGS[LEGS] = nil
+  LOOT = { { guid = "Item-1-0-4000ABC", link = link(SHARD), name = "Large Radiant Shard", qty = 1 } }
+  ev("LOOT_OPENED")
+  ev("CHAT_MSG_LOOT", "You receive loot: "..link(SHARD)..".")
+  BAGS[SHARD] = 1
+  local log = cfg.curLog
+  assert(#log.de==1 and log.de[1].id==LEGS and log.de[1].mats[SHARD]==1, "disenchant recorded with its result")
+  assert(log.deItems[LEGS].ilvl==50 and log.deItems[LEGS].q==3 and log.deItems[LEGS].cls==4, "item level, quality, class kept")
+  assert(log.items[SHARD] and log.items[SHARD].qty==1, "the shard is still counted as loot")
+  ev("LOOT_OPENED") -- the same window again: counted once
+  assert(#log.de==1, "one loot window, one disenchant")
+  -- an interrupted cast, then a corpse: not a disenchant
+  LOCKED = LEGS; BAGS[LEGS] = 1
+  ev("UNIT_SPELLCAST_START", "player", "cast-2", 13262)
+  ev("UNIT_SPELLCAST_INTERRUPTED", "player", "cast-2", 13262)
+  LOCKED = nil
+  LOOT = { { guid = "Creature-0-1-2-3-4-1234-0000", link = link(SHARD), qty = 1 } }
+  ev("LOOT_OPENED")
+  assert(#log.de==1, "interrupted cast: nothing recorded")
+  -- another player's cast and another spell are ignored
+  LOCKED = LEGS
+  ev("UNIT_SPELLCAST_START", "party1", "c", 13262); ev("UNIT_SPELLCAST_SUCCEEDED", "party1", "c", 13262)
+  ev("UNIT_SPELLCAST_START", "player", "c", 2061); ev("UNIT_SPELLCAST_SUCCEEDED", "player", "c", 2061)
+  LOOT = { { guid = "Item-1-0-4000ABD", link = link(SHARD), qty = 1 } }
+  ev("LOOT_OPENED")
+  assert(#log.de==1, "other units and spells: nothing recorded")
+  -- a loot window long after the cast is not its loot
+  ev("UNIT_SPELLCAST_START", "player", "cast-3", 13262)
+  advance(30)
+  ev("LOOT_OPENED")
+  assert(#log.de==1, "too late: nothing recorded")
+  LOCKED = nil
+  advance(60)
+  SlashCmdList.KIWIFARM("finish")
+  local h = cfg.history[#cfg.history]
+  assert(#cfg.history==before+1 and h.kind=="shuffle" and #h.de==1 and h.crafted[LEGS].qty==3, "shuffle session saved")
+  assert(h.bagDiff[SHARD] and h.bagDiff[SHARD].d==1 and h.bagDiff[LEGS].d==1, "bags: +1 shard, +1 legs")
+  -- outside a session: deStats still counts, no session log
+  local n0 = cfg.deStats[LEGS].n
+  LOCKED = LEGS
+  ev("UNIT_SPELLCAST_START", "player", "cast-4", 13262); ev("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-4", 13262)
+  LOCKED = nil
+  LOOT = { { guid = "Item-1-0-4000ABE", link = link(SHARD), name = "Large Radiant Shard", qty = 2 } }
+  ev("LOOT_OPENED")
+  local st = cfg.deStats[LEGS]
+  assert(st.n==n0+1 and st.mats[SHARD].casts==2 and st.mats[SHARD].qty==3 and st.mats[SHARD].name=="Large Radiant Shard", "deStats outside a session")
+  assert(not cfg.curLog, "no session opened by a disenchant")
+  -- the export carries deStats
+  SlashCmdList.KIWIFARM("export")
+  LOOT, BAGS[LEGS], BAGS[SHARD] = {}, nil, nil
+  print("ALL OK shuffle")
+end
 print("ALL OK v2")
 local f = io.open(dir .. "KiwiFarm.lua","w"); f:write("\nKiwiFarmDB = "..ser(KiwiFarmDB,"").."\n"); f:close()

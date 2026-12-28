@@ -1162,7 +1162,7 @@ do
 			end
 			log.bagDiff, log.bagAcc, log.pausedAt = diff, nil, nil
 			config.curLog = nil
-			if log.cash>0 or log.vendor>0 or log.kills>0 or #log.runs>0 then
+			if log.cash>0 or log.vendor>0 or log.kills>0 or #log.runs>0 or log.de or log.crafted then
 				local history = config.history or {}
 				config.history = history
 				history[#history+1] = log
@@ -1322,6 +1322,145 @@ do
 	end
 end
 
+-- farm log: disenchants and crafts, for shuffles (2.26-ah15) ----------------------------------
+-- Every disenchant is linked to the item it was cast on (the bag item locked while the cast
+-- runs) and to the loot window it opened. It is added to config.deStats, per item: casts, and
+-- per material how many casts gave it and how many units, whether or not a session runs, so the
+-- observed disenchant odds build up over time. With a session running it is also kept in
+-- log.de, one entry per cast. Crafted items ("You create: ...") go to log.crafted, not to the
+-- loot. /kfarm shuffle starts (or marks) a session as a shuffle: the report then values it by
+-- the change in gold plus bags, which counts the materials spent.
+do
+	local DE_SPELL = 13262 -- Disenchant
+	local DE_MAX   = 3000  -- casts kept per session
+	local WINDOW   = 10    -- seconds from the cast to its loot window
+	local pending  -- { id, link, name, q, ilvl, cls, at, done }
+	local deName
+	local function SpellName(id)
+		if C_Spell and C_Spell.GetSpellName then return C_Spell.GetSpellName(id) end
+		if GetSpellInfo then return (GetSpellInfo(id)) end
+	end
+	local function IsDE(spellID)
+		if spellID==nil or issecretvalue(spellID) then return false end
+		if spellID==DE_SPELL then return true end
+		deName = deName or SpellName(DE_SPELL)
+		return deName~=nil and SpellName(spellID)==deName
+	end
+	-- the disenchantable bag item that the cast locked
+	local function LockedItem()
+		local NumSlots = C_Container and C_Container.GetContainerNumSlots or GetContainerNumSlots
+		local SlotInfo = C_Container and C_Container.GetContainerItemInfo or GetContainerItemInfo
+		if not (NumSlots and SlotInfo) then return end
+		for bag=0,(NUM_BAG_SLOTS or 4) do
+			for slot=1,(NumSlots(bag) or 0) do
+				local a, _, locked, _, _, _, link, _, _, id = SlotInfo(bag, slot)
+				if type(a)=='table' then locked, link, id = a.isLocked, a.hyperlink, a.itemID end
+				if locked and id then
+					local name, _, q, ilvl, _, _, _, _, _, _, _, cls = GetItemInfo(link or id)
+					if q and q>=2 and q<=4 and (cls==2 or cls==4) then
+						return { id = id, link = link, name = name, q = q, ilvl = ilvl, cls = cls }
+					end
+				end
+			end
+		end
+	end
+	function FarmLog.SpellStart(unit, spellID)
+		if unit=='player' and IsDE(spellID) then
+			pending = LockedItem()
+			if pending then pending.at = time() end
+		end
+	end
+	function FarmLog.SpellDone(unit, spellID)
+		if unit=='player' and IsDE(spellID) then
+			pending = pending or LockedItem() -- an instant cast never showed a START
+			if pending then pending.at, pending.done = pending.at or time(), true end
+		end
+	end
+	function FarmLog.SpellFailed(unit, spellID)
+		if unit=='player' and pending and not pending.done and IsDE(spellID) then pending = nil end
+	end
+	local function Record(p, mats)
+		local stats = config.deStats or {}
+		config.deStats = stats
+		local s = stats[p.id]
+		if not s then
+			s = { name = p.name, q = p.q, ilvl = p.ilvl, cls = p.cls, n = 0, mats = {} }
+			stats[p.id] = s
+		end
+		s.n = s.n + 1
+		for id, m in pairs(mats) do
+			local x = s.mats[id] or { name = m.name, casts = 0, qty = 0 }
+			s.mats[id] = x
+			x.casts, x.qty = x.casts + 1, x.qty + m.qty
+		end
+		local log = config.curLog
+		if log and session.startTime then
+			log.de, log.deItems = log.de or {}, log.deItems or {}
+			if #log.de < DE_MAX then
+				local got = {}
+				for id, m in pairs(mats) do got[id] = m.qty end
+				log.de[#log.de+1] = { id = p.id, t = time(), mats = got }
+			end
+			log.deItems[p.id] = log.deItems[p.id] or { name = p.name, q = p.q, ilvl = p.ilvl, cls = p.cls }
+			FarmLog.Activity()
+		end
+	end
+	-- LOOT_OPENED: the loot of the disenchant just cast, if this is it
+	function FarmLog.DELoot()
+		local p = pending
+		if not (p and GetNumLootItems and time() - p.at <= WINDOW) then return end
+		local src = GetLootSourceInfo and GetLootSourceInfo(1)
+		local fromItem = type(src)=='string' and not issecretvalue(src) and strsub(src, 1, 5)=='Item-'
+		if not (p.done or fromItem) then return end
+		pending = nil
+		local mats, any = {}, false
+		for slot=1,GetNumLootItems() do
+			local link = GetLootSlotLink(slot)
+			local id = link and not issecretvalue(link) and tonumber(strmatch(link, "item:(%d+)"))
+			if id then
+				local _, name, qty = GetLootSlotInfo(slot)
+				local m = mats[id] or { name = name, qty = 0 }
+				mats[id] = m
+				m.qty = m.qty + (tonumber(qty) or 1)
+				any = true
+			end
+		end
+		if any then Record(p, mats) end
+	end
+	-- "You create: ..." (crafted items are not loot)
+	local patterns = {}
+	for _, fmt in ipairs({ LOOT_ITEM_CREATED_SELF_MULTIPLE or false, LOOT_ITEM_CREATED_SELF or false }) do
+		if fmt then patterns[#patterns+1] = "^" .. fmt:gsub("([%.%(%)%-%+%[%]])", "%%%1"):gsub("%%s", "(.+)"):gsub("%%d", "(%%d+)") .. "$" end
+	end
+	function FarmLog.Created(msg)
+		for _, pat in ipairs(patterns) do
+			local link, qty = strmatch(msg, pat)
+			if link then
+				local log = config.curLog
+				local id = tonumber(strmatch(link, "item:(%d+)"))
+				if id and log and session.startTime then
+					local name, _, q, _, _, _, _, _, _, _, vendor = GetItemInfo(link)
+					log.crafted = log.crafted or {}
+					local c = log.crafted[id] or { name = name or link, q = q or -1, vendor = vendor or 0, qty = 0 }
+					log.crafted[id] = c
+					c.qty = c.qty + (tonumber(qty) or 1)
+					FarmLog.Activity()
+				end
+				return true
+			end
+		end
+	end
+	-- /kfarm shuffle
+	function FarmLog.Shuffle(start)
+		start()
+		local log = config.curLog
+		if log then
+			log.kind = 'shuffle'
+			print( format("|cFF7FFF72KiwiFarm|r shuffle session running: crafts and disenchants are recorded (%d disenchants so far). Have the materials in your bags, take your AH mail during the session, and |cFFffff00/kfarm finish|r before you post the results: posted items count as gone.", #(log.de or {})) )
+		end
+	end
+end
+
 -- farm log: export as JSON in a copyable window ---------------------------------------
 do
 	local function json(v, out)
@@ -1429,7 +1568,7 @@ do
 		if arg~='open' and config.curLog then
 			print("|cFF7FFF72KiwiFarm|r |cFFff8000a session is still open and is not in this export.|r |cFFffff00/kfarm finish|r first, or |cFFffff00/kfarm export open|r for it.")
 		end
-		local text = "KFX1 " .. FarmLog.ToJSON({ char = charKey, exported = time(), sessions = list })
+		local text = "KFX1 " .. FarmLog.ToJSON({ char = charKey, exported = time(), sessions = list, deStats = config.deStats })
 		ShowText(format("KiwiFarm export (%d session%s): Ctrl+A, Ctrl+C, then paste into chat", #list, #list>1 and "s" or ""), text)
 	end
 end
@@ -2354,6 +2493,8 @@ do
 	function addon:CHAT_MSG_LOOT(event,msg)
 		if session.startTime and not canaccessvalue(msg) then
 			FarmLog.Skipped('skippedLoot') -- message hidden by the client, item not counted
+		elseif session.startTime and FarmLog.Created(msg) then
+			-- a crafted item: in the farm log's crafts, not in the loot
 		elseif session.startTime then
 			local itemLink, quantity = GetItemInfoFromMsg(msg)
 			if itemLink then
@@ -2574,8 +2715,13 @@ function addon:PLAYER_DEAD()
 	if session.startTime then FarmLog.Death() end
 end
 function addon:LOOT_OPENED()
+	FarmLog.DELoot()
 	if session.startTime then FarmLog.LootOpened() end
 end
+function addon:UNIT_SPELLCAST_START(_, unit, _, spellID) FarmLog.SpellStart(unit, spellID) end
+function addon:UNIT_SPELLCAST_SUCCEEDED(_, unit, _, spellID) FarmLog.SpellDone(unit, spellID) end
+function addon:UNIT_SPELLCAST_INTERRUPTED(_, unit, _, spellID) FarmLog.SpellFailed(unit, spellID) end
+addon.UNIT_SPELLCAST_FAILED = addon.UNIT_SPELLCAST_INTERRUPTED
 
 -- farm log: repair costs. GetRepairAllCost() drops by the amount repaired, which also
 -- catches single-item repairs.
@@ -2803,6 +2949,9 @@ addon:SetScript("OnEvent", function(frame, event, name)
 	addon:RegisterEvent("ENCOUNTER_END")
 	addon:RegisterEvent("PLAYER_DEAD")
 	addon:RegisterEvent("LOOT_OPENED")
+	for _, e in ipairs({"UNIT_SPELLCAST_START", "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_INTERRUPTED", "UNIT_SPELLCAST_FAILED"}) do
+		if addon.RegisterUnitEvent then addon:RegisterUnitEvent(e, "player") else addon:RegisterEvent(e) end
+	end
 	hooksecurefunc("Logout", FarmLog.LogoutWarn)
 	hooksecurefunc("Quit", FarmLog.LogoutWarn)
 	FarmLog.TooltipInit() -- "disenchant or sell?" tooltip line
@@ -2873,6 +3022,8 @@ SlashCmdList.KIWIFARM = function(args)
 		else
 			DBIcon:Show(addonName)
 		end
+	elseif arg1 == 'shuffle' then
+		FarmLog.Shuffle(SessionStart)
 	elseif arg1 == 'export' then
 		FarmLog.Export(arg2)
 	elseif arg1 == 'idle' then
@@ -2919,6 +3070,7 @@ SlashCmdList.KIWIFARM = function(args)
 		print("  /kfarm wipestats [force] -- wipe all statistics")
 		print("  /kfarm log [n]     -- print the last n farm-log sessions")
 		print("  /kfarm note <text> -- add a note to the current (or last) session")
+		print("  /kfarm shuffle     -- start (or mark) a shuffle session: crafts and disenchants, valued by gold + bags")
 		print("  /kfarm export [n|open] -- copyable text of the last n sessions (or the open one)")
 		print("  /kfarm idle <min>  -- auto-finish after this many idle minutes (0 = off, default 20)")
 		print("  /kfarm prices      -- show the age of the AH price file")

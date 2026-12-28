@@ -8,6 +8,10 @@
     python3 scripts/kiwifarm_report.py KiwiFarm.lua --zones     # g/hr and run-to-run spread per zone, all sessions
     python3 scripts/kiwifarm_report.py KiwiFarm.lua --csv runs.csv   # one row per run, all sessions
 
+Shuffle sessions (/kfarm shuffle, 2.26-ah15) are valued by the change in gold plus bags, which counts
+the materials spent; crafts and each disenchant's results are listed next to the disenchant table.
+Observed disenchant odds over all casts: scripts/kiwifarm_disenchants.py.
+
 Input: WTF/Account/<ACCOUNT>/SavedVariables/KiwiFarm.lua, written by the modified addon in
 addon/KiwiFarm on logout or /reload, or the text from `/kfarm export` (starts with "KFX1 ").
 
@@ -30,6 +34,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 import wowapi as w
+import disenchant as dz
 
 AH_CUT = w.AH_CUT
 FARM_LOG = ROOT / "docs" / "farm-log.md"
@@ -233,7 +238,7 @@ def analyse(pricer, h):
         elif d < 0:
             gone.append({"id": iid, "name": name, "qty": -d})
         elif d > 0:
-            extra = d - items.get(iid, {}).get("qty", 0)
+            extra = d - items.get(iid, {}).get("qty", 0) - as_dict(h.get("crafted")).get(iid, {}).get("qty", 0)
             if extra > 0:
                 unlogged.append({"id": iid, "name": name, "qty": extra})
     used.sort(key=lambda r: -r["cost"])
@@ -262,10 +267,90 @@ def analyse(pricer, h):
     sources.sort(key=lambda s: -(s["cash"] + s["loot"]))
     dur = h.get("duration") or 0
     net = coin + loot - repairs - consumables
-    return {"h": h, "rows": rows, "used": used, "gone": gone, "unlogged": unlogged, "coin": coin, "loot": loot,
+    shuffle = analyse_shuffle(pricer, h)
+    if shuffle and shuffle["worth"] is not None and h.get("kind") == "shuffle":
+        net = shuffle["worth"]   # a shuffle spends materials: gold + bag change is the only honest total
+    return {"shuffle": shuffle, "h": h, "rows": rows, "used": used, "gone": gone, "unlogged": unlogged, "coin": coin, "loot": loot,
             "vendor_all": sum(r["vendor"] * r["qty"] for r in rows), "repairs": repairs,
             "consumables": consumables, "net": net, "dur": dur, "boss": boss, "runs": runs,
             "sources": sources, "cheap": sum(r["total"] for r in rows if r["q"] in (0, 1))}
+
+
+QUALITY_NAME = {2: "Uncommon", 3: "Rare", 4: "Epic"}
+
+
+def analyse_shuffle(pricer, h):
+    """Crafts, disenchants and the change in gold + bags of a session (2.26-ah15), or None."""
+    crafted, de, de_items = as_dict(h.get("crafted")), as_list(h.get("de")), as_dict(h.get("deItems"))
+    if not (crafted or de or h.get("kind") == "shuffle"):
+        return None
+    # gold + bags: what came in is worth what it sells for, what went out what it costs to replace
+    worth, bags = None, []
+    if "moneyStart" in h and "moneyEnd" in h:
+        worth = h["moneyEnd"] - h["moneyStart"]
+        for iid, b in as_dict(h.get("bagDiff")).items():
+            d = b.get("d", 0)
+            info = pricer.catalog.get(str(iid)) or {}
+            name = b.get("name") or info.get("name") or f"item {iid}"
+            if d > 0:
+                unit, src, _ = pricer.value(iid, info.get("sell_price") or 0)
+            else:
+                unit, src = pricer.replace_cost(iid)
+            bags.append({"id": iid, "name": name, "d": d, "unit": unit, "src": src, "total": unit * d})
+            worth += unit * d
+        bags.sort(key=lambda r: r["total"])
+    # disenchants: per item, casts and the materials they gave, next to the table
+    per_item = {}
+    for e in de:
+        iid = int(e.get("id", 0))
+        it = per_item.setdefault(iid, {"casts": 0, "mats": {}})
+        it["casts"] += 1
+        for mid, qty in as_dict(e.get("mats")).items():
+            m = it["mats"].setdefault(mid, {"casts": 0, "qty": 0})
+            m["casts"] += 1
+            m["qty"] += qty
+    de_rows, de_value = [], 0
+    for iid, it in per_item.items():
+        meta = de_items.get(iid, {})
+        got = 0
+        for mid, m in it["mats"].items():
+            m["name"] = (pricer.catalog.get(str(mid)) or {}).get("name") or f"item {mid}"
+            m["unit"] = pricer.value(mid, 0)[0]
+            got += m["unit"] * m["qty"]
+        de_value += got
+        table = dz.results(QUALITY_NAME.get(meta.get("q")), meta.get("ilvl"), meta.get("cls") == 2)
+        de_rows.append({"id": iid, "name": meta.get("name") or f"item {iid}", "q": meta.get("q"),
+                        "ilvl": meta.get("ilvl"), "casts": it["casts"], "mats": it["mats"], "value": got,
+                        "table": table})
+    de_rows.sort(key=lambda r: -r["casts"])
+    craft_rows = [{"id": iid, "name": c.get("name", "?"), "qty": c.get("qty", 0)} for iid, c in crafted.items()]
+    craft_rows.sort(key=lambda r: -r["qty"])
+    return {"worth": worth, "bags": bags, "de": de_rows, "de_casts": len(de), "de_value": de_value,
+            "crafts": craft_rows}
+
+
+def shuffle_report(sh, dur, is_shuffle):
+    print("\nshuffle" + ("" if is_shuffle else " activity (session not started with /kfarm shuffle)") + ":")
+    if sh["crafts"]:
+        print("  crafted: " + ", ".join(f"{r['name']} x{r['qty']}" for r in sh["crafts"]))
+    if sh["de"]:
+        print(f"  disenchanted {sh['de_casts']} items, materials worth {g(sh['de_value'])}"
+              + (f" ({g(sh['de_value'] / sh['de_casts'])} a cast)" if sh["de_casts"] else ""))
+        for r in sh["de"]:
+            got = ", ".join(f"{m['name']} {m['qty']} in {m['casts']}/{r['casts']} casts"
+                            for m in sorted(r["mats"].values(), key=lambda m: -m["casts"]))
+            print(f"    {r['name'][:30]:30} {QUALITY.get(r['q'], '?'):6} ilvl {r['ilvl'] or '?':>3} x{r['casts']:<3} {got}")
+            if r["table"]:
+                print("      table: " + ", ".join(f"{m} {p:.0%} x{q:g}" for m, p, q in r["table"]))
+    if sh["worth"] is not None:
+        print("  gold + bags (in: sale value; out: cost to replace):")
+        for b in sh["bags"]:
+            print(f"    {b['name'][:34]:34} {b['d']:>+5} x {g(b['unit']):>10} ({b['src']}) = {g(b['total']):>12}")
+        line = f"  net worth change {g(sh['worth'])}"
+        if dur:
+            line += f" = {gph(sh['worth'], dur):.1f} g/h over {dur / 60:.0f} min"
+        print(line)
+        print("  (posted but unsold items count as gone: finish the session before posting results)")
 
 
 TZ = timezone.utc   # --tz sets it; the default keeps farm-log dates the same on every machine
@@ -367,6 +452,8 @@ def report(a):
         print("\nin your bags but not in the loot log (missed loot, quest rewards or purchases):")
         for r in a["unlogged"]:
             print(f"  {r['name'][:34]:34} x{r['qty']}")
+    if a["shuffle"]:
+        shuffle_report(a["shuffle"], dur, h.get("kind") == "shuffle")
     if h.get("merchant"):
         print("note: a merchant was visited during the session, so sales and purchases are in the bag numbers")
     if a["runs"]:

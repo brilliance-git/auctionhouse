@@ -185,5 +185,40 @@ class ShuffleScan(unittest.TestCase):
         self.assertAlmostEqual(b["gph"], (950 - 100) * 60)             # 60 crafts an hour
 
 
+class KiwiFarmShuffle(unittest.TestCase):
+    """Shuffle sessions and disenchant odds from KiwiFarm 2.26-ah15 logs."""
+
+    class Pricer:
+        catalog = {"10": {"name": "Shard", "sell_price": 1}, "20": {"name": "Leather", "sell_price": 5}}
+
+        def value(self, iid, vendor):
+            return ({10: 20000}.get(iid, vendor), "AH", None)
+
+        def replace_cost(self, iid):
+            return ({20: 3000}.get(iid, 0), "AH")
+
+    def test_worth_counts_materials_spent(self):
+        import kiwifarm_report as kr
+        h = {"kind": "shuffle", "moneyStart": 100000, "moneyEnd": 90000,        # 1g spent at the AH
+             "bagDiff": {"10": {"d": 3}, "20": {"d": -4}},                          # +3 shards, -4 leather
+             "crafted": {"30": {"name": "Shoulders", "qty": 3}},
+             "de": [{"id": 30, "mats": {"10": 1}}] * 3, "deItems": {"30": {"name": "Shoulders", "q": 3, "ilvl": 50, "cls": 4}}}
+        sh = kr.analyse_shuffle(self.Pricer(), h)
+        self.assertEqual(sh["worth"], -10000 + 3 * 20000 - 4 * 3000)
+        self.assertEqual(sh["de_casts"], 3)
+        self.assertEqual(sh["de"][0]["mats"][10]["qty"], 3)
+        self.assertEqual(sh["de"][0]["table"], [("Large Radiant Shard", 1, 1.0)])
+        self.assertIsNone(kr.analyse_shuffle(self.Pricer(), {"moneyStart": 0, "moneyEnd": 0}))
+
+    def test_tiers_and_interval(self):
+        import kiwifarm_disenchants as kd
+        label, rows = kd.tier_of(2, 58, True)
+        self.assertEqual(label, "Uncommon 56-60 weapon")
+        self.assertEqual(rows[0][0], de.ILLUSION)
+        self.assertEqual(kd.tier_of(3, 61, False)[0], "Rare 56-65")
+        lo, hi = kd.wilson(5, 100)
+        self.assertTrue(lo < 0.05 < hi and hi < 0.12)
+
+
 if __name__ == "__main__":
     unittest.main()
