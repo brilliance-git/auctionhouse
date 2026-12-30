@@ -268,6 +268,9 @@ Row columns: `epoch` (or `item_id`), `min_price`, `qty`, `lots`, `fill_price`,
 - One disenchant table (`disenchant.py`), one market-stats function (`wowapi.market()`).
   Use them rather than copying.
 - Run `python3 -m unittest discover -s tests -p 'test_*.py'` after changing a script.
+- After changing KiwiFarm, run its tests from the repo root: `lua5.1 tests/kiwifarm/run.lua`, then
+  `standalone.lua` and `tooltip.lua` the same way. Each ends in `OK`. Cloud sessions don't have
+  Lua by default: `apt-get update && apt-get install -y lua5.1`.
 
 ### Known gaps
 - When the last listings of an item sell out, the next snapshot has no row for it, so those
