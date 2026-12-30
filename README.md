@@ -173,6 +173,7 @@ scripts/kiwifarm_report.py price a KiwiFarm farm log (SavedVariables or /kfarm e
 scripts/kiwifarm_disenchants.py observed disenchant odds from KiwiFarm (every cast, by quality and item-level band) vs disenchant.py
 scripts/kiwifarm_prices.py write addon/KiwiFarm/Prices.lua (Horde AH prices for the addon's on-screen g/hr)
 scripts/build_addon.py    pack addon/KiwiFarm into dist/KiwiFarm.zip (--prices refreshes the AH prices first)
+scripts/check.py          every check and test a pull request must pass (needs lua5.1); GitHub runs it too, see CLAUDE.md
 addon/KiwiFarm/           KiwiFarm addon source with a per-session, per-run farm log added (install notes inside)
 dist/KiwiFarm.zip         the addon, ready to unzip into Interface/AddOns
 tests/kiwifarm/           out-of-game tests for the addon changes (lua5.1 tests/kiwifarm/run.lua, standalone.lua, tooltip.lua)
